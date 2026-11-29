@@ -6,7 +6,7 @@ import type {
   RoomState,
   ScoreBreakdown,
 } from '../types/game';
-import { evaluateUnlockedBadges } from '../game/rules';
+import { BADGE_DEFINITIONS, evaluateUnlockedBadges } from '../game/rules';
 
 const PRESETS_KEY = 'fk_custom_presets_v1';
 const PROFILE_KEY = 'fk_career_profile_v1';
@@ -52,7 +52,13 @@ export function loadCareerProfile(): CareerProfile {
             ...DEFAULT_PLAYER_LOOKS,
             ...(parsed.looks ?? {}),
           },
-          badges: Array.isArray(parsed.badges) ? parsed.badges : [],
+          badges: (() => {
+            const validIds = new Set<string>(BADGE_DEFINITIONS.map((b) => b.id));
+            const filtered = Array.isArray(parsed.badges)
+              ? parsed.badges.filter((id): id is BadgeId => validIds.has(id))
+              : [];
+            return filtered.includes('og_founder') ? filtered : ['og_founder', ...filtered];
+          })(),
           leaderboard: Array.isArray(parsed.leaderboard) ? parsed.leaderboard : [],
         };
       }
@@ -76,7 +82,7 @@ export function loadCareerProfile(): CareerProfile {
     leaderboardOptIn: false,
     preferredMapTheme: 'night',
     looks: { ...DEFAULT_PLAYER_LOOKS },
-    badges: [],
+    badges: ['og_founder'],
     leaderboard: [],
   };
   saveCareerProfile(fresh);
@@ -100,9 +106,7 @@ export function recordCompletedRound(
   const didWin =
     !!myScore &&
     ((room.winner === 'runners' && myScore.initialRole === 'runner') ||
-      (room.winner === 'hunters' && myScore.role === 'hunter') ||
-      (room.winner === 'imposters' &&
-        room.players.find((p) => p.id === profile.playerId)?.isImposter));
+      (room.winner === 'hunters' && myScore.role === 'hunter'));
 
   const nextLeaderboardMap = new Map<string, LeaderboardEntry>();
   for (const entry of profile.leaderboard) {
@@ -169,7 +173,14 @@ export function loadCustomPresets(): CustomPreset[] {
     const raw = localStorage.getItem(PRESETS_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((cp: CustomPreset) => ({
+      ...cp,
+      settings: {
+        ...cp.settings,
+        mode: cp.settings?.mode === 'infection' ? 'infection' : 'classic',
+      },
+    }));
   } catch {
     return [];
   }
@@ -236,7 +247,17 @@ export function loadLocalRoomSnapshot(code?: string): RoomState | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as RoomState;
     if (code && parsed.code !== code) return null;
-    return parsed;
+    const validMode = parsed.settings?.mode === 'infection' ? 'infection' : 'classic';
+    const rawPhase = parsed.phase as string;
+    const validPhase = rawPhase === 'meeting' ? 'hunt' : parsed.phase;
+    return {
+      ...parsed,
+      phase: validPhase,
+      settings: {
+        ...parsed.settings,
+        mode: validMode,
+      },
+    };
   } catch {
     return null;
   }

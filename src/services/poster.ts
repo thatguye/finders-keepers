@@ -68,8 +68,6 @@ export function renderStoryPoster(
       ? 'RUNNERS ESCAPED'
       : room.winner === 'hunters'
       ? 'HUNTERS CLEAN SWEEP'
-      : room.winner === 'imposters'
-      ? 'IMPOSTERS PREVAILED'
       : 'ROUND COMPLETE';
 
   ctx.fillStyle = winnerAccent;

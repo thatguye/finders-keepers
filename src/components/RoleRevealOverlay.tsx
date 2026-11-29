@@ -22,7 +22,6 @@ export const RoleRevealOverlay: React.FC<RoleRevealOverlayProps> = ({
 
   const viewer = room.players.find((p) => p.id === viewerId);
   const role = viewer?.role ?? 'runner';
-  const isImposter = room.settings.mode === 'imposter' && !!viewer?.isImposter;
 
   const runnerCount = room.players.filter((p) => p.role === 'runner' && !p.eliminated).length;
   const hunterCount = room.players.filter((p) => p.role === 'hunter').length;
@@ -45,65 +44,54 @@ export const RoleRevealOverlay: React.FC<RoleRevealOverlayProps> = ({
   };
 
   // Cohesive dark-and-emerald tactical palette across all roles
-  const revealGradientClass = isImposter
-    ? 'from-[#181308] via-[#0E0E12] to-[#08090E]'
-    : role === 'hunter'
-    ? 'from-[#161015] via-[#0C1414] to-[#08090E]'
-    : role === 'runner'
-    ? 'from-[#063223] via-[#07211A] to-[#08090E]'
-    : 'from-[#0B1C24] via-[#0A111A] to-[#08090E]';
+  const revealGradientClass =
+    role === 'hunter'
+      ? 'from-[#161015] via-[#0C1414] to-[#08090E]'
+      : role === 'runner'
+      ? 'from-[#063223] via-[#07211A] to-[#08090E]'
+      : 'from-[#0B1C24] via-[#0A111A] to-[#08090E]';
 
-  const revealAccentGlow = isImposter
-    ? 'bg-amber-400/18'
-    : role === 'hunter'
-    ? 'bg-emerald-500/18'
-    : role === 'runner'
-    ? 'bg-emerald-400/24'
-    : 'bg-cyan-400/18';
+  const revealAccentGlow =
+    role === 'hunter'
+      ? 'bg-emerald-500/18'
+      : role === 'runner'
+      ? 'bg-emerald-400/24'
+      : 'bg-cyan-400/18';
 
-  const badgeClass = isImposter
-    ? 'bg-amber-400/15 border border-amber-400/45 text-amber-200'
-    : role === 'hunter'
-    ? 'bg-red-500/18 border border-red-400/50 text-red-200'
-    : role === 'runner'
-    ? 'bg-emerald-400 text-[#08090E] border border-emerald-300'
-    : 'bg-cyan-400/15 border border-cyan-400/45 text-cyan-200';
+  const badgeClass =
+    role === 'hunter'
+      ? 'bg-red-500/18 border border-red-400/50 text-red-200'
+      : role === 'runner'
+      ? 'bg-emerald-400 text-[#08090E] border border-emerald-300'
+      : 'bg-cyan-400/15 border border-cyan-400/45 text-cyan-200';
 
-  const headlineAccentClass = isImposter
-    ? 'text-amber-300'
-    : role === 'hunter'
-    ? 'text-emerald-400'
-    : role === 'runner'
-    ? 'text-emerald-400'
-    : 'text-cyan-300';
+  const headlineAccentClass =
+    role === 'hunter'
+      ? 'text-emerald-400'
+      : role === 'runner'
+      ? 'text-emerald-400'
+      : 'text-cyan-300';
 
-  const roleTitle = isImposter
-    ? 'Imposter'
-    : role === 'hunter'
-    ? 'Hunter'
-    : role === 'runner'
-    ? 'Runner'
-    : 'Spectator';
+  const roleTitle =
+    role === 'hunter' ? 'Hunter' : role === 'runner' ? 'Runner' : 'Spectator';
 
-  const headlineLines: [string, string] = isImposter
-    ? ["You're", 'the imposter.']
-    : role === 'hunter'
-    ? ["You're", 'it.']
-    : role === 'runner'
-    ? ['Run &', 'hide.']
-    : ['Watch', 'live.'];
+  const headlineLines: [string, string] =
+    role === 'hunter'
+      ? ["You're", 'it.']
+      : role === 'runner'
+      ? ['Run &', 'hide.']
+      : ['Watch', 'live.'];
 
-  const missionSummary = isImposter
-    ? `Blend in with ${runnerCount} runner${runnerCount === 1 ? '' : 's'} for ${room.settings.roundLengthMin} min. Avoid getting voted out.`
-    : role === 'hunter'
-    ? `Find and tag all ${runnerCount} runner${runnerCount === 1 ? '' : 's'} in ${room.settings.roundLengthMin} min.${
-        headStartText ? ` They get a ${headStartText} head start.` : ''
-      }`
-    : role === 'runner'
-    ? `Outrun ${hunterCount} hunter${hunterCount === 1 ? '' : 's'} for ${room.settings.roundLengthMin} min.${
-        headStartText ? ` You get a ${headStartText} head start.` : ''
-      }`
-    : 'Follow every move and radar ping across the zone.';
+  const missionSummary =
+    role === 'hunter'
+      ? `Find and tag all ${runnerCount} runner${runnerCount === 1 ? '' : 's'} in ${room.settings.roundLengthMin} min.${
+          headStartText ? ` They get a ${headStartText} head start.` : ''
+        }`
+      : role === 'runner'
+      ? `Outrun ${hunterCount} hunter${hunterCount === 1 ? '' : 's'} for ${room.settings.roundLengthMin} min.${
+          headStartText ? ` You get a ${headStartText} head start.` : ''
+        }`
+      : 'Follow every move and radar ping across the zone.';
 
   const teamLine =
     teammates.length > 0

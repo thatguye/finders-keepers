@@ -56,7 +56,7 @@ export const MAP_THEME_OPTIONS: MapThemeMeta[] = [
   {
     id: 'snow',
     name: 'Snow',
-    subtitle: 'Minimal high-contrast light monochrome map.',
+    subtitle: 'Crisp winter map that leaves footprints where you walked.',
     previewBg: '#F4F7FA',
     roadPrimary: '#FFFFFF',
     roadSecondary: '#DCE3EC',
@@ -96,7 +96,7 @@ export const MapPickerSheet: React.FC<MapPickerSheetProps> = ({
         exit={{ y: 40, opacity: 0 }}
         transition={{ type: 'spring', stiffness: 420, damping: 34 }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg rounded-t-[28px] sm:rounded-[28px] bg-[#0E111A] border-t sm:border border-white/[0.1] pb-safe shadow-2xl overflow-hidden"
+        className="w-full max-w-lg max-h-[90dvh] overflow-y-auto no-scrollbar rounded-t-[28px] sm:rounded-[28px] bg-[#0E111A] border-t sm:border border-white/[0.1] pb-safe shadow-2xl"
       >
         <div className="w-10 h-1 rounded-full bg-white/15 mx-auto mt-3 sm:hidden" />
 
@@ -195,6 +195,15 @@ export const MapPickerSheet: React.FC<MapPickerSheetProps> = ({
                       stroke={t.zoneColor}
                       strokeWidth="2.5"
                     />
+                    {/* Snow Walked Footprints Preview */}
+                    {t.id === 'snow' && (
+                      <g fill="#475569" opacity="0.72">
+                        <ellipse cx="94" cy="116" rx="2.2" ry="3.6" transform="rotate(42 94 116)" />
+                        <ellipse cx="101" cy="111" rx="2.2" ry="3.6" transform="rotate(48 101 111)" />
+                        <ellipse cx="106" cy="104" rx="2.2" ry="3.6" transform="rotate(42 106 104)" />
+                        <ellipse cx="113" cy="99" rx="2.2" ry="3.6" transform="rotate(48 113 99)" />
+                      </g>
+                    )}
                     <circle
                       cx="120"
                       cy="90"

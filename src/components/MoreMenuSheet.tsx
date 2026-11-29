@@ -18,6 +18,8 @@ interface MoreMenuSheetProps {
   nearestBotName?: string;
   onChangeSoloSpeed?: (speed: 1 | 5 | 20) => void;
   onSoloPingNow?: () => void;
+  onSoloTriggerShrink?: () => void;
+  onSoloSkipHeadStart?: () => void;
   onSoloTagNearest?: () => void;
   onSoloSkipMinute?: () => void;
   onEnablePocketMode?: () => void;
@@ -55,6 +57,8 @@ export const MoreMenuSheet: React.FC<MoreMenuSheetProps> = ({
   nearestBotName,
   onChangeSoloSpeed,
   onSoloPingNow,
+  onSoloTriggerShrink,
+  onSoloSkipHeadStart,
   onSoloTagNearest,
   onSoloSkipMinute,
   onEnablePocketMode,
@@ -87,7 +91,7 @@ export const MoreMenuSheet: React.FC<MoreMenuSheetProps> = ({
         initial={{ opacity: 0, y: 36, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-        className="w-full sm:max-w-md rounded-t-[28px] sm:rounded-3xl bg-[#0D1019] border-t sm:border border-emerald-500/20 px-4 sm:px-5 pt-3 pb-safe shadow-2xl max-h-[86dvh] overflow-y-auto"
+        className="w-full sm:max-w-md rounded-t-[28px] sm:rounded-3xl bg-[#0D1019] border-t sm:border border-emerald-500/20 px-4 sm:px-5 pt-3 pb-safe shadow-2xl max-h-[86dvh] overflow-y-auto no-scrollbar select-none"
       >
         {/* Top Grab Handle */}
         <div className="w-10 h-1 bg-white/25 rounded-full mx-auto mb-4" />
@@ -200,6 +204,19 @@ export const MoreMenuSheet: React.FC<MoreMenuSheetProps> = ({
 
             {/* Grouped Action List */}
             <div className="rounded-2xl bg-[#141826] border border-white/[0.07] divide-y divide-white/[0.07] overflow-hidden">
+              {isSoloDemo && onSoloSkipHeadStart && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSoloSkipHeadStart();
+                    onClose();
+                  }}
+                  className="w-full min-h-[50px] px-4 text-left text-[15px] font-medium text-emerald-300 hover:bg-white/[0.04] transition-colors"
+                >
+                  Skip head start
+                </button>
+              )}
+
               {isSoloDemo && onSoloPingNow && (
                 <button
                   type="button"
@@ -210,6 +227,19 @@ export const MoreMenuSheet: React.FC<MoreMenuSheetProps> = ({
                   className="w-full min-h-[50px] px-4 text-left text-[15px] font-medium text-white hover:bg-white/[0.04] transition-colors"
                 >
                   Ping now
+                </button>
+              )}
+
+              {isSoloDemo && onSoloTriggerShrink && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSoloTriggerShrink();
+                    onClose();
+                  }}
+                  className="w-full min-h-[50px] px-4 text-left text-[15px] font-medium text-white hover:bg-white/[0.04] transition-colors"
+                >
+                  Trigger zone shrink / jump
                 </button>
               )}
 

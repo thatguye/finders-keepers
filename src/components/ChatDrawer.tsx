@@ -225,7 +225,7 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({
                           </span>
                         </div>
                         <p className="text-sm leading-snug break-words">
-                          {msg.text ?? 'Radio transmission'}
+                          {msg.text ?? 'Radio message'}
                         </p>
                       </div>
                     </motion.div>

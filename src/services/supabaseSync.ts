@@ -62,7 +62,6 @@ export interface RoomBroadcastHandlers {
   }) => void;
   onEmergencySignal: (alert: EmergencyAlert | null) => void;
   onChatMessage: (message: ChatMessage) => void;
-  onMeetingVote: (vote: { voterId: string; targetId: string }) => void;
   onQueueCountChange?: (count: number) => void;
 }
 
@@ -76,11 +75,9 @@ class SupabaseSyncService {
   private flushTimer: number | null = null;
 
   constructor() {
-    const url =
-      (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() || FALLBACK_SUPABASE_URL;
-    const key =
-      (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() ||
-      FALLBACK_SUPABASE_KEY;
+    const env = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env;
+    const url = env?.VITE_SUPABASE_URL?.trim() || FALLBACK_SUPABASE_URL;
+    const key = env?.VITE_SUPABASE_ANON_KEY?.trim() || FALLBACK_SUPABASE_KEY;
 
     this.client = createClient(url, key, {
       realtime: {
@@ -274,11 +271,6 @@ class SupabaseSyncService {
           this.handlers?.onChatMessage(payload as ChatMessage);
         }
       })
-      .on('broadcast', { event: 'meeting_vote' }, ({ payload }) => {
-        if (payload && payload.voterId) {
-          this.handlers?.onMeetingVote(payload);
-        }
-      })
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
           void this.flushQueue();
@@ -425,19 +417,6 @@ class SupabaseSyncService {
       });
     } catch {
       // chat broadcast best-effort during dead zone
-    }
-  }
-
-  public async sendMeetingVote(voterId: string, targetId: string): Promise<void> {
-    if (!this.channel) return;
-    try {
-      await this.channel.send({
-        type: 'broadcast',
-        event: 'meeting_vote',
-        payload: { voterId, targetId },
-      });
-    } catch {
-      // ignore
     }
   }
 

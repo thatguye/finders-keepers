@@ -1,4 +1,4 @@
-export type GameMode = 'classic' | 'infection' | 'curfew' | 'imposter';
+export type GameMode = 'classic' | 'infection';
 
 export type TeamRole = 'hunter' | 'runner' | 'spectator';
 
@@ -12,7 +12,7 @@ export type ZoneShape = 'off' | 'circle' | 'polygon';
 
 export type UnitSystem = 'km' | 'mi';
 
-export type RoundPhase = 'lobby' | 'head_start' | 'hunt' | 'emergency_pause' | 'meeting' | 'ended';
+export type RoundPhase = 'lobby' | 'head_start' | 'hunt' | 'emergency_pause' | 'ended';
 
 export type OobStatus = 'inside' | 'warning' | 'exposed' | 'eliminated';
 
@@ -69,8 +69,6 @@ export interface PlayerState {
   role: TeamRole;
   /** Original role at start of round (useful for Infection scoring) */
   initialRole?: TeamRole;
-  /** Hidden imposter flag in Imposter mode */
-  isImposter?: boolean;
   eliminated: boolean;
   eliminatedAt?: number;
   taggedBy?: string;
@@ -103,7 +101,7 @@ export interface TagEvent {
   taggedName: string;
   taggerId?: string;
   taggerName?: string;
-  reason: 'physical' | 'oob_timeout' | 'voted_out';
+  reason: 'physical' | 'oob_timeout';
   ts: number;
   resultingRole: TeamRole;
 }
@@ -116,17 +114,6 @@ export interface EmergencyAlert {
   lng: number;
   address?: string;
   triggeredAt: number;
-}
-
-export interface ImposterMeeting {
-  active: boolean;
-  calledById: string;
-  calledByName: string;
-  startedAt: number;
-  endsAt: number;
-  /** voterId -> targetPlayerId or 'skip' */
-  votes: Record<string, string>;
-  resolvedSummary?: string;
 }
 
 export interface ScoreBreakdown {
@@ -167,8 +154,7 @@ export interface RoomState {
   pausedAt: number | null;
   phaseBeforePause?: RoundPhase | null;
   emergency: EmergencyAlert | null;
-  meeting: ImposterMeeting | null;
-  winner: 'runners' | 'hunters' | 'imposters' | null;
+  winner: 'runners' | 'hunters' | null;
   winReason?: string;
   /** Infection mode: true once only 1 Runner remains (timer clamped & all locations live) */
   lastManStandingActive?: boolean;
@@ -184,12 +170,12 @@ export interface CustomPreset {
 }
 
 export type BadgeId =
+  | 'og_founder'
   | 'first_hunt'
   | 'ghost_runner'
   | 'clean_sweep'
   | 'marathon_5k'
   | 'night_owl'
-  | 'imposter_hunter'
   | 'apex_tracker'
   | 'phantom_legend';
 

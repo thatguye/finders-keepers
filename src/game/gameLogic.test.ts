@@ -30,6 +30,8 @@ import {
   isInfectionLastManStanding,
   mergeRemoteRoomState,
   OOB_COUNTDOWN_SECONDS,
+  OOB_ELIMINATION_SECONDS,
+  OOB_WARNING_SECONDS,
   processTag,
   resolveReleaseTimestamps,
   shouldShowRoleReveal,
@@ -102,33 +104,38 @@ test('assignTeams enforces >= 1 Hunter per 10 players and never more Hunters tha
   const h15 = assigned15.filter((p) => p.role === 'hunter').length;
   assert.ok(h15 >= 2, `Expected at least 2 Hunters for 15 players, got ${h15}`);
   assert.ok(h15 <= 7, 'Never more Hunters than Runners');
-
-  // Imposter mode secretly assigns at least 1 imposter
-  const assignedImp = assignTeams(fourAllHunters, 'imposter', () => 0.3);
-  assert.ok(assignedImp.some((p) => p.isImposter), 'Imposter mode must assign at least one imposter');
 });
 
-test('evaluateOobState enforces single 30s countdown directly into automatic elimination (no grace period)', () => {
+test('evaluateOobState enforces two-stage SCRAM rule: 30s warning -> exposed live GPS -> 2m automatic elimination', () => {
   const start = 10_000;
   const inside = evaluateOobState(false, null, start);
   assert.equal(inside.status, 'inside');
-  assert.equal(inside.secondsUntilEliminated, OOB_COUNTDOWN_SECONDS);
+  assert.equal(inside.secondsUntilExposed, OOB_COUNTDOWN_SECONDS);
+  assert.equal(inside.secondsUntilEliminated, OOB_ELIMINATION_SECONDS);
 
   const warn = evaluateOobState(true, start, start + 15_000);
   assert.equal(warn.status, 'warning');
-  assert.equal(warn.secondsUntilEliminated, 15);
+  assert.equal(warn.secondsUntilExposed, 15);
+  assert.equal(warn.secondsUntilEliminated, 105);
 
-  const almostOut = evaluateOobState(true, start, start + 29_500);
-  assert.equal(almostOut.status, 'warning');
-  assert.equal(almostOut.secondsUntilEliminated, 1);
+  const almostExposed = evaluateOobState(true, start, start + 29_500);
+  assert.equal(almostExposed.status, 'warning');
+  assert.equal(almostExposed.secondsUntilExposed, 1);
 
-  // At 30s, immediately eliminated — NO exposed grace period
-  const elimAt30 = evaluateOobState(true, start, start + 30_000);
-  assert.equal(elimAt30.status, 'eliminated');
-  assert.equal(elimAt30.secondsUntilEliminated, 0);
+  // At 30s outside, Runner's live GPS is exposed to Hunters while 90s remain before elimination
+  const exposedAt30 = evaluateOobState(true, start, start + OOB_WARNING_SECONDS * 1000);
+  assert.equal(exposedAt30.status, 'exposed');
+  assert.equal(exposedAt30.secondsUntilExposed, 0);
+  assert.equal(exposedAt30.secondsUntilEliminated, 90);
 
-  const elimAt45 = evaluateOobState(true, start, start + 45_000);
-  assert.equal(elimAt45.status, 'eliminated');
+  const exposedAt75 = evaluateOobState(true, start, start + 75_000);
+  assert.equal(exposedAt75.status, 'exposed');
+  assert.equal(exposedAt75.secondsUntilEliminated, 45);
+
+  // At 120s (2 full minutes) outside, Runner is automatically eliminated
+  const elimAt120 = evaluateOobState(true, start, start + OOB_ELIMINATION_SECONDS * 1000);
+  assert.equal(elimAt120.status, 'eliminated');
+  assert.equal(elimAt120.secondsUntilEliminated, 0);
 });
 
 test('canAccessGameWithLocation blocks gameplay until real GPS coordinates are granted', () => {
@@ -195,7 +202,6 @@ test('strict asymmetrical fog-of-war hides Runners from Hunters except OOB expos
     nextPingAt: null,
     pausedAt: null,
     emergency: null,
-    meeting: null,
     winner: null,
     updatedAt: now,
   };
@@ -267,7 +273,6 @@ test('processTag handles Classic elimination, Infection team switch, and scoring
     nextPingAt: null,
     pausedAt: null,
     emergency: null,
-    meeting: null,
     winner: null,
     updatedAt: start,
   };
@@ -500,7 +505,6 @@ test('Infection Last Man Standing clamps timer down to configured minutes, never
     nextPingAt: now + 60_000,
     pausedAt: null,
     emergency: null,
-    meeting: null,
     winner: null,
     updatedAt: now,
   };
@@ -579,7 +583,6 @@ test('createPingSnapshots and mergeRemoteRoomState preserve fresher live GPS and
     nextPingAt: t0 + 30_000,
     pausedAt: null,
     emergency: null,
-    meeting: null,
     winner: null,
     updatedAt: t0 + 5000,
   };
@@ -608,4 +611,30 @@ test('createPingSnapshots and mergeRemoteRoomState preserve fresher live GPS and
   assert.equal(merged.pings.length, 1);
   assert.equal(merged.lastPingAt, t0 + 6000);
   assert.equal(merged.nextPingAt, t0 + 66_000);
+});
+
+test('dead-zone offline queue buffers GPS, tags, and room_sync in localStorage when offline', async () => {
+  const store = new Map<string, string>();
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => store.set(k, v),
+      removeItem: (k: string) => store.delete(k),
+    },
+  });
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: { onLine: false },
+  });
+
+  const { supabaseSync } = await import('../services/supabaseSync');
+  await supabaseSync.sendGpsDelta('DEAD01', 'p1', { lat: 37.76, lng: -122.48, ts: 1000 });
+  await supabaseSync.sendGpsDelta('DEAD01', 'p1', { lat: 37.77, lng: -122.49, ts: 2000 });
+  await supabaseSync.sendTagSignal('DEAD01', 'r1', 'p1', 'physical', 2500);
+
+  // GPS updates for the same player deduplicate to the freshest fix; tag stays queued
+  assert.equal(supabaseSync.getQueueLength(), 2);
+  const rawQueue = store.get('fk_offline_queue_v1');
+  assert.ok(rawQueue && rawQueue.includes('"lat":37.77'), 'Expected freshest GPS fix persisted in fk_offline_queue_v1');
 });

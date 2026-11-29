@@ -8,12 +8,16 @@ interface LocationGateOverlayProps {
   status: LocationAccessStatus;
   errorMessage: string | null;
   onRequestLocation: () => void;
+  onStartDemo?: () => void;
+  onUseFallbackLocation?: () => void;
 }
 
 export const LocationGateOverlay: React.FC<LocationGateOverlayProps> = ({
   status,
   errorMessage,
   onRequestLocation,
+  onStartDemo,
+  onUseFallbackLocation,
 }) => {
   const isChecking = status === 'checking';
   const isDenied = status === 'denied';
@@ -163,6 +167,32 @@ export const LocationGateOverlay: React.FC<LocationGateOverlayProps> = ({
               </>
             )}
           </motion.button>
+
+          {!isChecking && (onStartDemo || onUseFallbackLocation) && (
+            <div className="pt-1 grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {onStartDemo && (
+                <button
+                  type="button"
+                  data-testid="location-gate-demo-btn"
+                  onClick={onStartDemo}
+                  className="min-h-[44px] px-3.5 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-400/35 text-xs font-bold text-emerald-300 flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Compass className="w-4 h-4 shrink-0" />
+                  <span>Try a Demo Round</span>
+                </button>
+              )}
+              {onUseFallbackLocation && (
+                <button
+                  type="button"
+                  data-testid="location-gate-fallback-btn"
+                  onClick={onUseFallbackLocation}
+                  className="min-h-[44px] px-3.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] text-xs font-semibold text-slate-300 flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <span>Use Fallback GPS</span>
+                </button>
+              )}
+            </div>
+          )}
         </motion.div>
       </main>
 

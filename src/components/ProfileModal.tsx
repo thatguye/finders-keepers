@@ -36,9 +36,16 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       >
         <div className="p-5 border-b border-[#222638] flex items-center justify-between gap-3">
           <div>
-            <h2 className="text-xl font-bold text-white">
-              {profile.name || 'Field Agent'}
-            </h2>
+            <div className="flex items-center gap-2">
+              <h2 className="text-xl font-bold text-white">
+                {profile.name || 'Field Agent'}
+              </h2>
+              {profile.badges.includes('og_founder') && (
+                <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/45 text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
+                  OG · Founder
+                </span>
+              )}
+            </div>
             <p className="text-xs text-slate-400 mt-0.5">
               {profile.roundsPlayed} rounds · {profile.totalPoints} lifetime pts
             </p>

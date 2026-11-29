@@ -36,9 +36,9 @@ import {
   getCallsignInitial,
   type VisiblePlayerMarker,
 } from '../game/rules';
-import { formatZoneSize } from '../game/geo';
+import { formatZoneSize, haversineMeters, translatePolygon } from '../game/geo';
 import { TacticalMap } from './TacticalMap';
-import { GAME_MODES, ModePickerSheet } from './ModePickerSheet';
+import { GAME_MODES, GameModeArtwork, ModePickerSheet } from './ModePickerSheet';
 import { MAP_THEME_OPTIONS, MapPickerSheet } from './MapPickerSheet';
 import { PlayZoneEditorSheet } from './PlayZoneEditorSheet';
 
@@ -237,7 +237,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               type="button"
               onClick={onShowQr}
               aria-label="Show QR Code"
-              className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-[#151824] hover:bg-[#1E2334] border border-white/[0.09] flex items-center justify-center text-emerald-400"
+              className="h-10 w-10 sm:h-11 sm:w-11 rounded-xl bg-[#151824] hover:bg-[#1E2334] border border-white/[0.09] flex items-center justify-center text-emerald-400"
             >
               <QrCode className="w-4 h-4" />
             </button>
@@ -245,7 +245,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               type="button"
               onClick={onOpenChat}
               aria-label="Open Lobby Radio"
-              className="relative h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-[#151824] hover:bg-[#1E2334] border border-white/[0.09] flex items-center justify-center text-emerald-400"
+              className="relative h-10 w-10 sm:h-11 sm:w-11 rounded-xl bg-[#151824] hover:bg-[#1E2334] border border-white/[0.09] flex items-center justify-center text-emerald-400"
             >
               <Radio className="w-4 h-4" />
               {unreadChatCount > 0 && (
@@ -258,7 +258,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               type="button"
               onClick={onOpenMoreMenu}
               aria-label="More options"
-              className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-[#151824] hover:bg-[#1E2334] border border-white/[0.09] flex items-center justify-center text-white"
+              className="h-10 w-10 sm:h-11 sm:w-11 rounded-xl bg-[#151824] hover:bg-[#1E2334] border border-white/[0.09] flex items-center justify-center text-white"
             >
               <MoreHorizontal className="w-5 h-5" />
             </button>
@@ -354,13 +354,11 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           {/* 2. GAME MODE & YOUR MAP COMPACT CARDS */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             {/* Game Mode Card */}
-            <section className="rounded-[24px] bg-[#10131E] border border-white/[0.09] p-4 flex items-center justify-between gap-3">
+            <section className="rounded-[24px] bg-[#10131E] border border-white/[0.09] p-3.5 sm:p-4 flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-3 min-w-0">
-                <img
-                  src={activeModeMeta.art}
-                  alt={activeModeMeta.name}
-                  className="w-12 h-14 rounded-xl object-cover border border-white/15 shrink-0 bg-[#08090E]"
-                />
+                <div className="w-12 h-14 rounded-xl overflow-hidden border border-white/15 shrink-0 bg-[#08090E]">
+                  <GameModeArtwork mode={s.mode} compact className="w-full h-full" />
+                </div>
                 <div className="min-w-0">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                     Game mode
@@ -377,7 +375,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 type="button"
                 data-testid="lobby-change-mode-btn"
                 onClick={() => setShowModeSheet(true)}
-                className="min-h-[40px] px-3.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-bold text-emerald-300 shrink-0"
+                className="min-h-[42px] px-3.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-bold text-emerald-300 shrink-0"
               >
                 Change
               </button>
@@ -636,6 +634,47 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 );
               })()}
 
+              {/* Classic Mode: Spectator Map Visibility */}
+              {s.mode === 'classic' && (
+                <div data-testid="spectator-access-row" className="py-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-sm font-bold text-white">Spectator map feed</div>
+                      <div className="text-xs text-slate-400">
+                        What tagged Runners see while spectating
+                      </div>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#08090E] border border-white/[0.07]">
+                    {(
+                      [
+                        { id: 'live', label: 'Live All' },
+                        { id: 'delayed_1m', label: '1m Delay' },
+                        { id: 'disabled', label: 'Disabled' },
+                      ] as { id: SpectatorAccess; label: string }[]
+                    ).map((opt) => {
+                      const active = s.spectatorAccess === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          data-testid={`spectator-opt-${opt.id}`}
+                          disabled={!isHost}
+                          onClick={() => patchSettings({ spectatorAccess: opt.id })}
+                          className={`min-h-[40px] rounded-xl text-xs font-bold transition-colors disabled:opacity-65 ${
+                            active
+                              ? 'bg-emerald-500 text-[#08090E]'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* Hunters Can Talk Toggle */}
               <div className="py-3 flex items-center justify-between gap-3">
                 <div>
@@ -665,7 +704,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <div className="text-sm font-bold text-white">Play zone</div>
-                    <div className="text-xs text-slate-400">Out-of-bounds auto-eliminates in 30s</div>
+                    <div className="text-xs text-slate-400">
+                      30s warning exposes GPS · auto-out after 2m
+                    </div>
                   </div>
                   <button
                     type="button"
@@ -693,18 +734,57 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 </div>
 
                 {s.zone.shape !== 'off' && (
-                  <button
-                    type="button"
-                    data-testid="open-play-zone-editor-btn"
-                    disabled={!isHost}
-                    onClick={() => setShowZoneEditor(true)}
-                    className="w-full min-h-[48px] px-3.5 py-2.5 rounded-2xl bg-[#090B12] hover:bg-[#141827] border border-emerald-500/25 flex items-center justify-between gap-2 text-left transition-colors disabled:opacity-75"
-                  >
-                    <span className="text-xs sm:text-sm font-semibold text-emerald-300 truncate tabular-nums">
-                      {zoneSummary}
-                    </span>
-                    <ChevronRight className="w-4 h-4 text-emerald-400 shrink-0" />
-                  </button>
+                  <div className="space-y-2.5 pt-0.5">
+                    {isHost && s.zone.shape === 'circle' && (
+                      <div className="rounded-2xl bg-[#090B12] border border-white/[0.07] px-3.5 py-2.5 space-y-1.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold text-slate-300">Zone diameter</span>
+                          <span className="font-mono font-bold text-emerald-300 tabular-nums">
+                            {formatZoneSize(s.zone.diameterMeters, s.units)}
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          data-testid="lobby-zone-slider"
+                          aria-label="Lobby play zone diameter slider"
+                          min={200}
+                          max={6000}
+                          step={25}
+                          value={s.zone.diameterMeters}
+                          onChange={(e) =>
+                            patchSettings({
+                              zone: {
+                                ...s.zone,
+                                diameterMeters: Math.max(
+                                  200,
+                                  Math.min(6000, Number(e.target.value))
+                                ),
+                              },
+                            })
+                          }
+                          className="fk-slider w-full"
+                        />
+                        <div className="flex items-center justify-between text-[10px] font-mono text-slate-500 tabular-nums">
+                          <span>{formatZoneSize(200, s.units)}</span>
+                          <span>Slide or tap below to zoom/draw on map</span>
+                          <span>{formatZoneSize(6000, s.units)}</span>
+                        </div>
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      data-testid="open-play-zone-editor-btn"
+                      disabled={!isHost}
+                      onClick={() => setShowZoneEditor(true)}
+                      className="w-full min-h-[48px] px-3.5 py-2.5 rounded-2xl bg-[#090B12] hover:bg-[#141827] border border-emerald-500/25 flex items-center justify-between gap-2 text-left transition-colors disabled:opacity-75"
+                    >
+                      <span className="text-xs sm:text-sm font-semibold text-emerald-300 truncate tabular-nums">
+                        {isHost ? `Edit on map · ${zoneSummary}` : zoneSummary}
+                      </span>
+                      <ChevronRight className="w-4 h-4 text-emerald-400 shrink-0" />
+                    </button>
+                  </div>
                 )}
               </div>
             </div>
@@ -713,10 +793,11 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             <div className="pt-2 border-t border-white/[0.06]">
               <button
                 type="button"
+                data-testid="toggle-advanced-rules-btn"
                 onClick={() => setShowAdvanced((v) => !v)}
-                className="w-full min-h-[38px] flex items-center justify-between text-xs font-bold text-slate-400 hover:text-white"
+                className="w-full min-h-[42px] flex items-center justify-between text-xs font-bold text-slate-400 hover:text-white"
               >
-                <span>Units, spectators &amp; saved setups</span>
+                <span>Units &amp; saved rule presets</span>
                 <ChevronDown
                   className={`w-4 h-4 transition-transform ${showAdvanced ? 'rotate-180' : ''}`}
                 />
@@ -734,7 +815,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                           type="button"
                           disabled={!isHost}
                           onClick={() => patchSettings({ units: u })}
-                          className={`min-h-[40px] rounded-xl text-xs font-bold border transition-colors ${
+                          className={`min-h-[42px] rounded-xl text-xs font-bold border transition-colors ${
                             s.units === u
                               ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
                               : 'bg-[#08090E] border-white/[0.08] text-slate-400'
@@ -745,38 +826,6 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                       ))}
                     </div>
                   </div>
-
-                  {/* Spectator Access (Classic Mode) */}
-                  {s.mode === 'classic' && (
-                    <div>
-                      <div className="text-xs font-semibold text-slate-300 mb-1.5">
-                        Spectator map feed
-                      </div>
-                      <div className="grid grid-cols-3 gap-1.5">
-                        {(
-                          [
-                            { id: 'live', label: 'Live' },
-                            { id: 'delayed_1m', label: '1m Delay' },
-                            { id: 'disabled', label: 'Off' },
-                          ] as { id: SpectatorAccess; label: string }[]
-                        ).map((opt) => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            disabled={!isHost}
-                            onClick={() => patchSettings({ spectatorAccess: opt.id })}
-                            className={`min-h-[38px] rounded-xl text-xs font-bold border ${
-                              s.spectatorAccess === opt.id
-                                ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
-                                : 'bg-[#08090E] border-white/[0.08] text-slate-400'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
 
                   {/* Save Custom Preset */}
                   {isHost && (
@@ -805,8 +854,21 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                         >
                           <button
                             type="button"
-                            onClick={() => onUpdateSettings(cp.settings)}
-                            className="flex-1 text-left text-xs font-semibold text-emerald-300 truncate"
+                            data-testid={`load-preset-${cp.name}`}
+                            onClick={() => {
+                              const loaded = structuredClone(cp.settings);
+                              if (haversineMeters(loaded.zone.center, userPos) > 10_000) {
+                                const dLat = userPos.lat - loaded.zone.center.lat;
+                                const dLng = userPos.lng - loaded.zone.center.lng;
+                                loaded.zone = {
+                                  ...loaded.zone,
+                                  center: userPos,
+                                  polygon: translatePolygon(loaded.zone.polygon, dLat, dLng),
+                                };
+                              }
+                              onUpdateSettings(loaded);
+                            }}
+                            className="flex-1 min-h-[36px] text-left text-xs font-semibold text-emerald-300 truncate"
                           >
                             {cp.name} · {cp.settings.mode} · {cp.settings.roundLengthMin}m
                           </button>
@@ -998,6 +1060,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               mapTheme={personalMapTheme}
               activeZone={s.zone}
               visibleMarkers={lobbyPlayerMarkers}
+              viewerTrail={viewer?.trail}
               viewerId={viewerId}
               centerLabel={viewer?.name || 'Host'}
               editableZone={isHost}

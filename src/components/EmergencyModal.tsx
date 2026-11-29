@@ -118,7 +118,7 @@ export const EmergencyModal: React.FC<EmergencyModalProps> = ({
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ type: 'spring', stiffness: 420, damping: 32 }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-t-[28px] sm:rounded-[28px] bg-[#110F15] border-t sm:border border-red-500/35 p-6 pb-safe shadow-2xl space-y-5"
+        className="w-full max-w-md max-h-[90dvh] overflow-y-auto no-scrollbar rounded-t-[28px] sm:rounded-[28px] bg-[#110F15] border-t sm:border border-red-500/35 p-5 sm:p-6 pb-safe shadow-2xl space-y-4 sm:space-y-5"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">

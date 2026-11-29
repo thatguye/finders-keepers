@@ -102,7 +102,7 @@ export const RadioView: React.FC<RadioViewProps> = ({
                 type="button"
                 onClick={onBackToMap}
                 aria-label="Back to Map"
-                className="min-h-[44px] min-w-[36px] -ml-2 flex items-center justify-center text-emerald-400 hover:text-emerald-300 transition-colors"
+                className="min-h-[44px] min-w-[44px] -ml-2 flex items-center justify-center text-emerald-400 hover:text-emerald-300 transition-colors"
               >
                 <ChevronLeft className="w-7 h-7 stroke-[2.5]" />
               </button>
@@ -112,8 +112,8 @@ export const RadioView: React.FC<RadioViewProps> = ({
                 </h1>
                 <p className="text-xs text-slate-400 mt-0.5 truncate">
                   {activeScope === 'team'
-                    ? `${teamChannelLabel} channel · ${teamMembersOnline} on air`
-                    : `Global channel · ${totalOnline} on air`}
+                    ? `${teamChannelLabel} channel · ${teamMembersOnline} online`
+                    : `Global channel · ${totalOnline} online`}
                 </p>
               </div>
             </div>
@@ -125,7 +125,7 @@ export const RadioView: React.FC<RadioViewProps> = ({
                 aria-label={
                   stealthHaptic ? 'Unmute radio alerts' : 'Switch to stealth haptic alerts'
                 }
-                className={`w-10 h-10 rounded-full flex items-center justify-center border transition-colors ${
+                className={`w-11 h-11 rounded-full flex items-center justify-center border transition-colors ${
                   stealthHaptic
                     ? 'bg-emerald-500 border-emerald-300 text-[#08090E]'
                     : 'bg-[#141826] border-white/[0.08] text-slate-200 hover:bg-[#1C2235]'
@@ -133,7 +133,7 @@ export const RadioView: React.FC<RadioViewProps> = ({
               >
                 {stealthHaptic ? <Vibrate className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
               </button>
-              <div className="px-3.5 h-10 rounded-full bg-[#141826] border border-emerald-500/25 text-sm font-bold text-emerald-300 flex items-center justify-center font-mono tabular-nums">
+              <div className="px-3.5 h-11 rounded-full bg-[#141826] border border-emerald-500/25 text-sm font-bold text-emerald-300 flex items-center justify-center font-mono tabular-nums">
                 {formatCountdown(remainingMs)}
               </div>
             </div>
@@ -160,7 +160,7 @@ export const RadioView: React.FC<RadioViewProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setActiveScope(tab.id)}
-                  className={`relative min-h-[38px] px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+                  className={`relative min-h-[42px] px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
                     active
                       ? tab.id === 'team'
                         ? 'text-[#08090E]'
@@ -180,7 +180,7 @@ export const RadioView: React.FC<RadioViewProps> = ({
                     />
                   )}
                   <Icon className="relative z-10 w-3.5 h-3.5 shrink-0" />
-                  <span className="relative z-10">{tab.label}</span>
+                  <span className="relative z-10 truncate">{tab.label}</span>
                   {tab.count > 0 && (
                     <span
                       className={`relative z-10 font-mono text-[10px] px-1.5 py-0.5 rounded-full tabular-nums ${
@@ -204,12 +204,11 @@ export const RadioView: React.FC<RadioViewProps> = ({
       {/* Scrollable Radio Messages Feed */}
       <div data-testid="chat-feed" className="flex-1 overflow-y-auto px-4 pt-4 pb-3">
         <div className="max-w-lg mx-auto min-h-full flex flex-col justify-end space-y-3.5">
-          {/* System Round Event Notice */}
           <div className="text-center space-y-2 py-2">
             <p className="text-[11px] text-slate-400">
               {activeScope === 'team'
-                ? `Private ${teamChannelLabel.toLowerCase()} frequency · Only teammates receive these messages.`
-                : 'Open frequency · Every player in the room receives these messages.'}
+                ? `Private ${teamChannelLabel.toLowerCase()} channel · Only teammates receive these messages.`
+                : 'Open channel · Every player in the room receives these messages.'}
             </p>
             {room.settings.headStartMin > 0 && (
               <p className="text-xs font-semibold text-emerald-400">
@@ -246,7 +245,7 @@ export const RadioView: React.FC<RadioViewProps> = ({
                   }`}
                 >
                   <p className="text-[15px] leading-snug break-words">
-                    {msg.text ?? 'Radio transmission'}
+                    {msg.text ?? 'Radio message'}
                   </p>
                 </div>
               </motion.div>
@@ -271,7 +270,7 @@ export const RadioView: React.FC<RadioViewProps> = ({
                 key={phrase}
                 type="button"
                 onClick={() => onSendText(activeScope, phrase)}
-                className="shrink-0 min-h-[36px] px-3.5 rounded-full bg-[#121624] hover:bg-[#1A2135] border border-emerald-500/20 text-xs font-semibold text-emerald-100 whitespace-nowrap transition-colors"
+                className="shrink-0 min-h-[38px] px-3.5 rounded-full bg-[#121624] hover:bg-[#1A2135] border border-emerald-500/20 text-xs font-semibold text-emerald-100 whitespace-nowrap transition-colors"
               >
                 {phrase}
               </button>
@@ -283,7 +282,7 @@ export const RadioView: React.FC<RadioViewProps> = ({
           viewer?.role === 'hunter' &&
           room.settings.huntersCanTalk === false &&
           room.phase !== 'lobby' ? (
-            <div className="min-h-[46px] px-4 rounded-2xl bg-[#121624] border border-white/[0.08] flex items-center justify-center text-xs font-semibold text-slate-400">
+            <div className="min-h-[46px] px-4 rounded-2xl bg-[#121624] border border-white/[0.08] flex items-center justify-center text-xs font-semibold text-slate-400 text-center">
               Hunter team radio is turned off in House Rules. Switch to Global to message everyone.
             </div>
           ) : (
@@ -297,7 +296,7 @@ export const RadioView: React.FC<RadioViewProps> = ({
                 placeholder={
                   activeScope === 'team' ? 'Message your team' : 'Message everyone on global'
                 }
-                className="flex-1 min-w-0 min-h-[46px] px-4 rounded-full bg-[#121624] border border-white/[0.1] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-400"
+                className="flex-1 min-w-0 min-h-[46px] px-4 rounded-full bg-[#121624] border border-white/[0.1] text-base sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-400"
               />
               <button
                 data-testid="chat-send-btn"

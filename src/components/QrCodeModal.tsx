@@ -54,7 +54,7 @@ export const QrCodeModal: React.FC<QrCodeModalProps> = ({ roomCode, inviteUrl, o
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-2xl bg-[#12141E] border border-[#282D40] p-6 shadow-2xl"
+        className="w-full max-w-sm max-h-[90dvh] overflow-y-auto no-scrollbar rounded-2xl bg-[#12141E] border border-[#282D40] p-5 sm:p-6 shadow-2xl"
       >
         <div className="flex items-center justify-between mb-4">
           <div>

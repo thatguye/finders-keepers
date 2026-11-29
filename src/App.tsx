@@ -31,6 +31,7 @@ import {
   createDefaultSettings,
   createPingSnapshots,
   cycleTeamPreference,
+  DEFAULT_COORDS,
   evaluateOobState,
   filterVisibleChatMessages,
   formatRoomCodeInput,
@@ -124,6 +125,7 @@ export default function App() {
   const [showHowToPlayModal, setShowHowToPlayModal] = useState(false);
   const [newlyUnlockedBadges, setNewlyUnlockedBadges] = useState<BadgeId[]>([]);
   const [initialInviteCode, setInitialInviteCode] = useState<string>('');
+  const [initialJoinError, setInitialJoinError] = useState<string | null>(null);
 
   const roomRef = useRef<RoomState | null>(null);
   roomRef.current = room;
@@ -170,7 +172,7 @@ export default function App() {
       ? 'title'
       : room.phase === 'lobby'
       ? 'lobby'
-      : room.phase === 'emergency_pause' || room.phase === 'meeting'
+      : room.phase === 'emergency_pause'
       ? 'paused'
       : room.phase === 'ended'
       ? 'gameover'
@@ -225,6 +227,18 @@ export default function App() {
         onQueueCountChange: (count) => setOfflineQueueCount(count),
         onRoomUpdate: (remoteRoom) => {
           setRoom((prev) => {
+            const myId = profileRef.current.playerId;
+            if (
+              prev &&
+              prev.code === remoteRoom.code &&
+              prev.players.some((p) => p.id === myId) &&
+              !remoteRoom.players.some((p) => p.id === myId)
+            ) {
+              supabaseSync.unsubscribe();
+              saveSessionRejoin(null);
+              saveLocalRoomSnapshot(null);
+              return null;
+            }
             const merged = mergeRemoteRoomState(prev, remoteRoom);
             if (
               prev?.phase === 'lobby' &&
@@ -387,19 +401,6 @@ export default function App() {
             }
           }
         },
-        onMeetingVote: ({ voterId, targetId }) => {
-          setRoom((prev) => {
-            if (!prev || !prev.meeting?.active) return prev;
-            return {
-              ...prev,
-              meeting: {
-                ...prev.meeting,
-                votes: { ...prev.meeting.votes, [voterId]: targetId },
-              },
-              updatedAt: Date.now(),
-            };
-          });
-        },
       });
     },
     [fireAlert]
@@ -414,12 +415,37 @@ export default function App() {
     }
   }, []);
 
-  // Mandatory real GPS acquisition on launch + continuous live tracking (never falls back to San Francisco)
+  const activateFallbackGps = useCallback(() => {
+    try {
+      sessionStorage.setItem('fk_fallback_gps_v1', '1');
+    } catch {
+      // ignore
+    }
+    const fallbackPos: LatLng = { lat: DEFAULT_COORDS.lat, lng: DEFAULT_COORDS.lng };
+    userPosRef.current = fallbackPos;
+    setUserPos(fallbackPos);
+    setGpsAccuracyMeters(15);
+    setLocationStatus('granted');
+    setLocationError(null);
+    return fallbackPos;
+  }, []);
+
+  // Mandatory real GPS acquisition on launch + continuous live tracking (with explicit fallback support when blocked in headless browsers)
   const requestLocationAccess = useCallback(() => {
+    try {
+      if (sessionStorage.getItem('fk_fallback_gps_v1') === '1' && !userPosRef.current) {
+        activateFallbackGps();
+      }
+    } catch {
+      // ignore
+    }
+
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setUserPos(null);
-      setLocationStatus('unavailable');
-      setLocationError('This browser does not support GPS location services.');
+      if (!userPosRef.current) {
+        setUserPos(null);
+        setLocationStatus('unavailable');
+        setLocationError('This browser does not support GPS location services.');
+      }
       return;
     }
 
@@ -457,7 +483,7 @@ export default function App() {
           const oobEval = evaluateOobState(outside, oobStartedAt, ts);
           const lastTrail = p.trail[p.trail.length - 1];
           const append =
-            !lastTrail || haversineMeters(lastTrail, pt) >= 3 || ts - lastTrail.ts >= 6_000;
+            !lastTrail || haversineMeters(lastTrail, pt) >= 2 || ts - lastTrail.ts >= 6_000;
           return {
             ...p,
             lastPos: pt,
@@ -487,6 +513,13 @@ export default function App() {
     };
 
     const handleGpsError = (err: GeolocationPositionError) => {
+      try {
+        if (sessionStorage.getItem('fk_fallback_gps_v1') === '1' && userPosRef.current) {
+          return;
+        }
+      } catch {
+        // ignore
+      }
       if (err.code === err.PERMISSION_DENIED) {
         if (geoWatchIdRef.current !== null) {
           navigator.geolocation.clearWatch(geoWatchIdRef.current);
@@ -514,7 +547,7 @@ export default function App() {
       {
         enableHighAccuracy: true,
         maximumAge: 0,
-        timeout: 15000,
+        timeout: 5000,
       }
     );
 
@@ -560,11 +593,19 @@ export default function App() {
         .then((status) => {
           permStatus = status;
           if (status.state === 'denied') {
-            setUserPos(null);
-            setLocationStatus('denied');
-            setLocationError(
-              'Location permission is blocked. Allow location access in your browser or device settings to play.'
-            );
+            let usingFallback = false;
+            try {
+              usingFallback = sessionStorage.getItem('fk_fallback_gps_v1') === '1';
+            } catch {
+              usingFallback = false;
+            }
+            if (!usingFallback) {
+              setUserPos(null);
+              setLocationStatus('denied');
+              setLocationError(
+                'Location permission is blocked. Allow location access in your browser or device settings to play.'
+              );
+            }
           }
           status.addEventListener('change', handlePermChange);
         })
@@ -591,6 +632,7 @@ export default function App() {
 
     const params = new URLSearchParams(window.location.search);
     const autoStart = params.get('autostart') === '1';
+    const inviteCodeParam = formatRoomCodeInput(params.get('code') ?? '');
 
     if (autoStart) {
       const demo = createSoloDemoRoom(
@@ -609,6 +651,21 @@ export default function App() {
       recordedRoundCodeRef.current = null;
       setRoom(startedDemo);
       saveLocalRoomSnapshot(startedDemo);
+      return;
+    }
+
+    if (inviteCodeParam.length === 6) {
+      void handleJoinGame(inviteCodeParam).then((err) => {
+        if (!err) {
+          const cleanUrl = `${window.location.pathname}${window.location.hash}`;
+          window.history.replaceState({}, '', cleanUrl);
+          setInitialInviteCode('');
+          setInitialJoinError(null);
+        } else {
+          setInitialInviteCode(inviteCodeParam);
+          setInitialJoinError(err);
+        }
+      });
       return;
     }
 
@@ -777,20 +834,10 @@ export default function App() {
 
       let next = cur;
       let changed = false;
-      let meetingResolved = false;
       let pingFired = false;
       let zoneShrunk = false;
       let lmsJustTriggered = false;
       const isHost = cur.hostId === profileRef.current.playerId;
-
-      // 1. Auto-resolve Imposter meeting when discussion timer hits 0
-      if (next.phase === 'meeting' && next.meeting?.active && now >= next.meeting.endsAt) {
-        if (isHost || next.isSoloDemo) {
-          next = resolveImposterMeetingState(next, now);
-          meetingResolved = true;
-          changed = true;
-        }
-      }
 
       // 1b. Apply Solo Practice speed multiplier (5x / 20x) by accelerating scheduled timestamps
       const speedMult = next.isSoloDemo ? soloSpeedRef.current : 1;
@@ -838,13 +885,24 @@ export default function App() {
         changed = true;
       }
 
-      // 4. Single-Stage Out-of-Bounds Elimination for active Runners (auto-out at 30s, no grace period)
+      // 4. Two-Stage Out-of-Bounds Enforcement for active Runners (30s warning -> live GPS exposed -> 2m auto-elimination)
       let oobEliminated = false;
+      let oobStateChanged = false;
       if (next.phase === 'hunt') {
         for (const p of next.players) {
           if (p.role !== 'runner' || p.eliminated || !p.lastPos) continue;
           const outside = !isPointInZone(p.lastPos, next.currentZone);
-          if (outside && !p.oobStartedAt) {
+          if (!outside && (p.oobStartedAt || p.oobStatus !== 'inside')) {
+            next = {
+              ...next,
+              players: next.players.map((pl) =>
+                pl.id === p.id ? { ...pl, oobStartedAt: null, oobStatus: 'inside' } : pl
+              ),
+              updatedAt: now,
+            };
+            oobStateChanged = true;
+            changed = true;
+          } else if (outside && !p.oobStartedAt) {
             if (p.id === profileRef.current.playerId) fireAlert('oob_warning');
             next = {
               ...next,
@@ -878,7 +936,9 @@ export default function App() {
                 players: next.players.map((pl) =>
                   pl.id === p.id ? { ...pl, oobStatus: oob.status } : pl
                 ),
+                updatedAt: now,
               };
+              oobStateChanged = true;
               changed = true;
             }
           }
@@ -983,11 +1043,7 @@ export default function App() {
         const canShrinkAgain =
           activatedZone.diameterMeters > next.settings.finalZoneDiameterMeters + 40;
         const upcoming = canShrinkAgain
-          ? computeNextZone(
-              activatedZone,
-              next.settings.finalZoneDiameterMeters,
-              next.settings.mode === 'curfew'
-            )
+          ? computeNextZone(activatedZone, next.settings.finalZoneDiameterMeters, false)
           : null;
         const intervalMs = next.isSoloDemo
           ? 50_000
@@ -1026,11 +1082,11 @@ export default function App() {
         const shouldPersistRemote =
           !next.isSoloDemo &&
           (oobEliminated ||
+            oobStateChanged ||
             (isHost &&
               (pingFired ||
                 zoneShrunk ||
                 lmsJustTriggered ||
-                meetingResolved ||
                 next.phase !== cur.phase)));
         commitRoom(next, shouldPersistRemote);
       }
@@ -1127,7 +1183,6 @@ export default function App() {
       nextPingAt: null,
       pausedAt: null,
       emergency: null,
-      meeting: null,
       winner: null,
       updatedAt: now,
     };
@@ -1212,16 +1267,13 @@ export default function App() {
   };
 
   const handleOpenDemoLobby = () => {
-    if (!userPos) {
-      requestLocationAccess();
-      return;
-    }
+    const effectivePos = userPos ?? activateFallbackGps();
     unlockAudioSession();
     const now = Date.now();
     const demoLobby = createSoloDemoLobby(
       profile.playerId,
       profile.name.trim() || 'Field Agent',
-      userPos,
+      effectivePos,
       profile.looks?.dotColor || PLAYER_COLORS[0],
       personalMapTheme,
       now
@@ -1316,11 +1368,7 @@ export default function App() {
 
     const preview =
       room.settings.zoneShrinkEnabled && room.settings.zone.shape !== 'off'
-        ? computeNextZone(
-            room.settings.zone,
-            room.settings.finalZoneDiameterMeters,
-            room.settings.mode === 'curfew'
-          )
+        ? computeNextZone(room.settings.zone, room.settings.finalZoneDiameterMeters, false)
         : null;
     const shrinkIntervalMs = Math.max(90_000, Math.round(roundMs / 4));
 
@@ -1340,7 +1388,6 @@ export default function App() {
       lastPingAt: null,
       nextPingAt: pingMs ? now + headStartMs + pingMs : null,
       emergency: null,
-      meeting: null,
       winner: null,
       winReason: undefined,
       lastManStandingActive: false,
@@ -1474,51 +1521,6 @@ export default function App() {
     }
   };
 
-  const handleCallImposterMeeting = () => {
-    if (!room || room.settings.mode !== 'imposter') return;
-    const now = Date.now();
-    const me = room.players.find((p) => p.id === profile.playerId);
-    fireAlert('emergency');
-    commitRoom(
-      {
-        ...room,
-        phase: 'meeting',
-        meeting: {
-          active: true,
-          calledById: profile.playerId,
-          calledByName: me?.name || 'Player',
-          startedAt: now,
-          endsAt: now + 60_000,
-          votes: {},
-        },
-        updatedAt: now,
-      },
-      true
-    );
-  };
-
-  const handleCastMeetingVote = (targetId: string) => {
-    if (!room || !room.meeting?.active) return;
-    const updated: RoomState = {
-      ...room,
-      meeting: {
-        ...room.meeting,
-        votes: { ...room.meeting.votes, [profile.playerId]: targetId },
-      },
-      updatedAt: Date.now(),
-    };
-    commitRoom(updated, true);
-    if (!room.isSoloDemo) {
-      void supabaseSync.sendMeetingVote(profile.playerId, targetId);
-    }
-  };
-
-  const handleResolveMeeting = () => {
-    if (!room) return;
-    const resolved = resolveImposterMeetingState(room, Date.now());
-    commitRoom(resolved, true);
-  };
-
   const handleRemovePlayer = (playerId: string) => {
     if (!room || room.hostId !== profile.playerId) return;
     const nextPlayers = room.players.filter((p) => p.id !== playerId);
@@ -1574,7 +1576,6 @@ export default function App() {
       headStartEndsAt: null,
       roundEndsAt: null,
       emergency: null,
-      meeting: null,
       winner: null,
       winReason: undefined,
       lastManStandingActive: false,
@@ -1586,7 +1587,12 @@ export default function App() {
         tagsCount: 0,
         oobStartedAt: null,
         oobStatus: 'inside',
-        trail: p.lastPos ? [p.lastPos] : [],
+        trail:
+          room.isSoloDemo && !p.isBot && p.trail.length > 1
+            ? p.trail
+            : p.lastPos
+            ? [p.lastPos]
+            : [],
       })),
       updatedAt: Date.now(),
     };
@@ -1647,11 +1653,7 @@ export default function App() {
     const activated = room.nextZonePreview;
     const upcoming =
       activated.diameterMeters > room.settings.finalZoneDiameterMeters + 40
-        ? computeNextZone(
-            activated,
-            room.settings.finalZoneDiameterMeters,
-            room.settings.mode === 'curfew'
-          )
+        ? computeNextZone(activated, room.settings.finalZoneDiameterMeters, false)
         : null;
     fireAlert('zone_shrink');
     commitRoom(
@@ -1730,6 +1732,10 @@ export default function App() {
           status={locationStatus}
           errorMessage={locationError}
           onRequestLocation={requestLocationAccess}
+          onStartDemo={handleOpenDemoLobby}
+          onUseFallbackLocation={() => {
+            activateFallbackGps();
+          }}
         />
       ) : (
         <>
@@ -1737,6 +1743,7 @@ export default function App() {
             <HomeView
               profile={profile}
               initialRoomCode={initialInviteCode}
+              initialJoinError={initialJoinError}
               onUpdateProfile={handleUpdateProfile}
               onHostGame={handleHostGame}
               onJoinGame={handleJoinGame}
@@ -1776,8 +1783,7 @@ export default function App() {
           {room &&
             (room.phase === 'head_start' ||
               room.phase === 'hunt' ||
-              room.phase === 'emergency_pause' ||
-              room.phase === 'meeting') && (
+              room.phase === 'emergency_pause') && (
               <ActiveGameView
                 room={room}
                 viewerId={profile.playerId}
@@ -1795,12 +1801,10 @@ export default function App() {
                 onRadioVisibilityChange={handleRadioVisibilityChange}
                 onToggleStealthHaptic={() => setStealthHaptic((v) => !v)}
                 onSendText={handleSendTextMessage}
+                onSoloSkipHeadStart={room.isSoloDemo ? handleSoloSkipHeadStart : undefined}
                 onOpenMoreMenu={() => setShowMoreMenu(true)}
                 onRunnerGotTagged={handleRunnerGotTagged}
                 onResolveEmergency={handleResolveEmergency}
-                onCallImposterMeeting={handleCallImposterMeeting}
-                onCastMeetingVote={handleCastMeetingVote}
-                onResolveMeeting={handleResolveMeeting}
               />
             )}
 
@@ -1820,6 +1824,7 @@ export default function App() {
           {room && room.phase === 'ended' && (
             <PostRoundView
               room={room}
+              viewerId={profile.playerId}
               scores={scores}
               personalMapTheme={personalMapTheme}
               newlyUnlockedBadges={newlyUnlockedBadges}
@@ -1889,7 +1894,15 @@ export default function App() {
               soloSpeed={soloSpeed}
               nearestBotName={nearestRunnerBot?.name.replace(' (AI)', '')}
               onChangeSoloSpeed={setSoloSpeed}
+              onSoloSkipHeadStart={
+                room.isSoloDemo && room.phase === 'head_start'
+                  ? handleSoloSkipHeadStart
+                  : undefined
+              }
               onSoloPingNow={handleSoloTriggerPing}
+              onSoloTriggerShrink={
+                room.isSoloDemo && room.nextZonePreview ? handleSoloTriggerShrink : undefined
+              }
               onSoloTagNearest={
                 nearestRunnerBot ? () => handleTagBotInSolo(nearestRunnerBot.id) : undefined
               }
@@ -1935,38 +1948,4 @@ export default function App() {
       </AnimatePresence>
     </>
   );
-}
-
-function resolveImposterMeetingState(room: RoomState, nowMs: number): RoomState {
-  if (!room.meeting) return { ...room, phase: 'hunt', updatedAt: nowMs };
-  const tally = new Map<string, number>();
-  Object.values(room.meeting.votes).forEach((target) => {
-    tally.set(target, (tally.get(target) ?? 0) + 1);
-  });
-
-  let topTarget: string | null = null;
-  let topCount = 0;
-  let tied = false;
-
-  tally.forEach((count, target) => {
-    if (count > topCount) {
-      topCount = count;
-      topTarget = target;
-      tied = false;
-    } else if (count === topCount) {
-      tied = true;
-    }
-  });
-
-  let next: RoomState = {
-    ...room,
-    phase: 'hunt',
-    meeting: null,
-    updatedAt: nowMs,
-  };
-
-  if (topTarget && topTarget !== 'skip' && !tied && topCount > 0) {
-    next = processTag(next, topTarget, undefined, 'voted_out', nowMs);
-  }
-  return next;
 }

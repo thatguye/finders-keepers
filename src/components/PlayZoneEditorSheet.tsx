@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
-import { Crosshair, Layers, Minus, Plus, RotateCcw, Undo2 } from 'lucide-react';
+import { Crosshair, Layers, Minus, Plus, RotateCcw, Undo2, ZoomIn, ZoomOut } from 'lucide-react';
 import type { ActiveZone, LatLng, MapTheme, UnitSystem } from '../types/game';
 import {
+  computeNextZone,
   createDefaultPolygonAround,
   formatZoneSize,
   polygonCentroid,
@@ -25,7 +26,7 @@ interface PlayZoneEditorSheetProps {
 
 const THEME_CYCLE: MapTheme[] = ['night', 'standard', 'satellite', 'snow'];
 
-const CIRCLE_DIAMETER_STEPS = [300, 500, 805, 1200, 1609, 2414, 3219, 4828, 6000];
+const CIRCLE_DIAMETER_STEPS = [200, 300, 500, 805, 1200, 1609, 2414, 3219, 4828, 6000];
 
 export const PlayZoneEditorSheet: React.FC<PlayZoneEditorSheetProps> = ({
   initialZone,
@@ -52,6 +53,11 @@ export const PlayZoneEditorSheet: React.FC<PlayZoneEditorSheetProps> = ({
   const [finalDiameter, setFinalDiameter] = useState(initialFinalDiameterMeters);
   const [showShrinkOptions, setShowShrinkOptions] = useState(false);
   const [recenterSignal, setRecenterSignal] = useState(0);
+  const [fitZoneSignal, setFitZoneSignal] = useState(1);
+  const [zoomCommand, setZoomCommand] = useState<{ seq: number; delta: number }>({
+    seq: 0,
+    delta: 0,
+  });
 
   const pushZone = (next: ActiveZone) => {
     setHistory((prev) => [...prev.slice(-15), zone]);
@@ -75,16 +81,22 @@ export const PlayZoneEditorSheet: React.FC<PlayZoneEditorSheetProps> = ({
     });
   };
 
-  const handleShapeToggle = (shape: 'circle' | 'polygon') => {
+  const handleShapeToggle = (shape: 'circle' | 'polygon' | 'off') => {
     if (zone.shape === shape) return;
     if (shape === 'polygon') {
       const poly =
         zone.polygon.length >= 3
           ? zone.polygon
-          : createDefaultPolygonAround(zone.center || userPos, Math.max(250, zone.diameterMeters / 2), 6);
+          : createDefaultPolygonAround(
+              zone.center || userPos,
+              Math.max(250, zone.diameterMeters / 2),
+              6
+            );
       pushZone({ ...zone, shape: 'polygon', polygon: poly, center: polygonCentroid(poly) });
-    } else {
+    } else if (shape === 'circle') {
       pushZone({ ...zone, shape: 'circle' });
+    } else {
+      pushZone({ ...zone, shape: 'off' });
     }
   };
 
@@ -93,9 +105,11 @@ export const PlayZoneEditorSheet: React.FC<PlayZoneEditorSheetProps> = ({
     if (dir > 0) {
       const next = CIRCLE_DIAMETER_STEPS.find((v) => v > cur + 20) ?? 6000;
       pushZone({ ...zone, diameterMeters: next });
+      setFitZoneSignal((n) => n + 1);
     } else {
-      const lower = [...CIRCLE_DIAMETER_STEPS].reverse().find((v) => v < cur - 20) ?? 300;
+      const lower = [...CIRCLE_DIAMETER_STEPS].reverse().find((v) => v < cur - 20) ?? 200;
       pushZone({ ...zone, diameterMeters: lower });
+      setFitZoneSignal((n) => n + 1);
     }
   };
 
@@ -117,12 +131,15 @@ export const PlayZoneEditorSheet: React.FC<PlayZoneEditorSheetProps> = ({
   };
 
   const finalShrinkPreview: ActiveZone | null = useMemo(() => {
-    if (!shrinkEnabled || zone.shape !== 'circle') return null;
-    const clampedFinal = Math.min(finalDiameter, Math.max(150, zone.diameterMeters - 80));
-    return {
-      ...zone,
-      diameterMeters: clampedFinal,
-    };
+    if (!shrinkEnabled || zone.shape === 'off') return null;
+    if (zone.shape === 'circle') {
+      const clampedFinal = Math.min(finalDiameter, Math.max(120, zone.diameterMeters - 60));
+      return {
+        ...zone,
+        diameterMeters: clampedFinal,
+      };
+    }
+    return computeNextZone(zone, finalDiameter, false);
   }, [shrinkEnabled, zone, finalDiameter]);
 
   const shrinkIntervalMin = Math.max(2, Math.round(roundLengthMin / 4));
@@ -165,7 +182,7 @@ export const PlayZoneEditorSheet: React.FC<PlayZoneEditorSheetProps> = ({
       </header>
 
       {/* Full-Bleed MapLibre Interactive Canvas */}
-      <div className="relative flex-1 min-h-0">
+      <div className="relative flex-1 min-h-[210px]">
         <TacticalMap
           center={zone.center || userPos}
           mapTheme={mapTheme}
@@ -173,16 +190,45 @@ export const PlayZoneEditorSheet: React.FC<PlayZoneEditorSheetProps> = ({
           nextZonePreview={finalShrinkPreview}
           editableZone={true}
           clickToAddPolygonPoint={zone.shape === 'polygon'}
+          syncCircleWithMapZoom={zone.shape === 'circle'}
+          fitZoneSignal={fitZoneSignal}
+          zoomCommand={zoomCommand}
           onZoneChange={pushZone}
+          onZoomResizeDiameter={(nextDiameter) =>
+            setZone((prev) =>
+              prev.shape === 'circle' ? { ...prev, diameterMeters: nextDiameter } : prev
+            )
+          }
           recenterSignal={recenterSignal}
           className="absolute inset-0 w-full h-full"
         />
 
-        {/* Floating Map Tools (Right Rail) */}
-        <div className="absolute right-3.5 top-4 z-20 flex flex-col gap-2.5">
+        {/* Floating Map & Mobile Zoom Tools (Right Rail) */}
+        <div className="absolute right-3 top-3 z-20 flex flex-col gap-2">
           <button
             type="button"
-            onClick={() => setRecenterSignal((n) => n + 1)}
+            data-testid="zone-map-zoom-in"
+            onClick={() => setZoomCommand((prev) => ({ seq: prev.seq + 1, delta: 0.75 }))}
+            aria-label="Zoom in map"
+            className="w-11 h-11 rounded-full bg-[#0B0E17]/92 backdrop-blur-xl border border-white/[0.12] text-white shadow-xl flex items-center justify-center hover:bg-[#151B2B]"
+          >
+            <ZoomIn className="w-5 h-5 text-emerald-400" />
+          </button>
+          <button
+            type="button"
+            data-testid="zone-map-zoom-out"
+            onClick={() => setZoomCommand((prev) => ({ seq: prev.seq + 1, delta: -0.75 }))}
+            aria-label="Zoom out map"
+            className="w-11 h-11 rounded-full bg-[#0B0E17]/92 backdrop-blur-xl border border-white/[0.12] text-white shadow-xl flex items-center justify-center hover:bg-[#151B2B]"
+          >
+            <ZoomOut className="w-5 h-5 text-emerald-400" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setRecenterSignal((n) => n + 1);
+              if (zone.shape === 'circle') setFitZoneSignal((n) => n + 1);
+            }}
             aria-label="Center map on play zone"
             className="w-11 h-11 rounded-full bg-[#0B0E17]/92 backdrop-blur-xl border border-white/[0.12] text-white shadow-xl flex items-center justify-center hover:bg-[#151B2B]"
           >
@@ -199,15 +245,16 @@ export const PlayZoneEditorSheet: React.FC<PlayZoneEditorSheetProps> = ({
         </div>
       </div>
 
-      {/* Bottom Interactive Control Sheet */}
-      <div className="relative z-20 bg-[#0E111A] border-t border-white/[0.1] px-4 pt-3.5 pb-safe shadow-2xl">
+      {/* Bottom Interactive Control Sheet (compact & scrollable on small phones) */}
+      <div className="relative z-20 max-h-[46dvh] overflow-y-auto no-scrollbar bg-[#0E111A] border-t border-white/[0.1] px-4 pt-3 pb-safe shadow-2xl">
         <div className="max-w-lg mx-auto space-y-3.5">
-          {/* Circle | Draw Segmented Toggle */}
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-[#08090E] border border-white/[0.08]">
+          {/* Circle | Draw Your Own Zone | Off Segmented Toggle */}
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#08090E] border border-white/[0.08]">
             {(
               [
                 { id: 'circle', label: 'Circle' },
-                { id: 'polygon', label: 'Draw' },
+                { id: 'polygon', label: 'Draw Zone' },
+                { id: 'off', label: 'Off' },
               ] as const
             ).map((opt) => {
               const active = zone.shape === opt.id;
@@ -217,7 +264,7 @@ export const PlayZoneEditorSheet: React.FC<PlayZoneEditorSheetProps> = ({
                   type="button"
                   data-testid={`zone-mode-${opt.id}`}
                   onClick={() => handleShapeToggle(opt.id)}
-                  className={`min-h-[42px] rounded-xl text-sm font-bold transition-colors ${
+                  className={`min-h-[44px] rounded-xl text-xs sm:text-sm font-bold transition-colors ${
                     active
                       ? 'bg-emerald-500 text-[#08090E]'
                       : 'text-slate-400 hover:text-white'
@@ -229,33 +276,66 @@ export const PlayZoneEditorSheet: React.FC<PlayZoneEditorSheetProps> = ({
             })}
           </div>
 
-          {zone.shape === 'circle' ? (
-            <div className="flex items-center justify-between gap-3 py-1">
-              <div>
-                <div className="text-sm font-bold text-white">Zone size</div>
-                <div className="text-xs text-slate-400 mt-0.5 tabular-nums">
-                  {formatZoneSize(zone.diameterMeters, units)} across · drag pin or tap map to move
+          {zone.shape === 'off' ? (
+            <div className="py-2 text-center text-xs text-slate-400">
+              Open-world play — boundaries and out-of-bounds penalties are disabled.
+            </div>
+          ) : zone.shape === 'circle' ? (
+            <div className="space-y-2 py-1">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-sm font-bold text-white">Zone size</div>
+                  <div className="text-xs text-slate-400 mt-0.5 tabular-nums">
+                    {formatZoneSize(zone.diameterMeters, units)} across · slide or pinch-zoom map
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    data-testid="zone-circle-minus"
+                    onClick={() => stepCircleSize(-1)}
+                    disabled={zone.diameterMeters <= 200}
+                    aria-label="Decrease zone size"
+                    className="w-11 h-11 rounded-xl bg-[#161B29] hover:bg-[#1F263A] disabled:opacity-40 border border-white/[0.1] flex items-center justify-center text-white"
+                  >
+                    <Minus className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="zone-circle-plus"
+                    onClick={() => stepCircleSize(1)}
+                    disabled={zone.diameterMeters >= 6000}
+                    aria-label="Increase zone size"
+                    className="w-11 h-11 rounded-xl bg-[#161B29] hover:bg-[#1F263A] disabled:opacity-40 border border-white/[0.1] flex items-center justify-center text-white"
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
                 </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => stepCircleSize(-1)}
-                  disabled={zone.diameterMeters <= 300}
-                  aria-label="Decrease zone size"
-                  className="w-11 h-11 rounded-xl bg-[#161B29] hover:bg-[#1F263A] disabled:opacity-40 border border-white/[0.1] flex items-center justify-center text-white"
-                >
-                  <Minus className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => stepCircleSize(1)}
-                  disabled={zone.diameterMeters >= 6000}
-                  aria-label="Increase zone size"
-                  className="w-11 h-11 rounded-xl bg-[#161B29] hover:bg-[#1F263A] disabled:opacity-40 border border-white/[0.1] flex items-center justify-center text-white"
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
+              <div className="py-1.5">
+                <input
+                  type="range"
+                  data-testid="zone-circle-slider"
+                  aria-label="Circular zone diameter meters"
+                  min={200}
+                  max={6000}
+                  step={25}
+                  value={zone.diameterMeters}
+                  onChange={(e) => {
+                    const nextDiameter = Math.max(200, Math.min(6000, Number(e.target.value)));
+                    setZone((prev) => ({
+                      ...prev,
+                      diameterMeters: nextDiameter,
+                    }));
+                    setFitZoneSignal((n) => n + 1);
+                  }}
+                  className="fk-slider w-full"
+                />
+              </div>
+              <div className="flex items-center justify-between text-[10px] font-mono text-slate-500 tabular-nums">
+                <span>{formatZoneSize(200, units)}</span>
+                <span>{formatZoneSize(zone.diameterMeters, units)}</span>
+                <span>{formatZoneSize(6000, units)}</span>
               </div>
             </div>
           ) : (

@@ -8,10 +8,10 @@ import {
   Eye,
   Flag,
   Flashlight,
+  Footprints,
   Lock,
   Radio,
   ShieldAlert,
-  Siren,
   Skull,
   Timer,
   Trophy,
@@ -93,7 +93,7 @@ export const HowToPlayModal: React.FC<HowToPlayModalProps> = ({ onClose }) => {
             {(
               [
                 { id: 'flow', label: 'How It Works' },
-                { id: 'modes', label: 'All 4 Modes' },
+                { id: 'modes', label: '2 Modes' },
                 { id: 'rules', label: 'Rules & Gear' },
               ] as const
             ).map((item) => (
@@ -186,12 +186,12 @@ export const HowToPlayModal: React.FC<HowToPlayModalProps> = ({ onClose }) => {
             </div>
           </section>
 
-          {/* SECTION 2: ALL 4 GAME MODES */}
+          {/* SECTION 2: CLASSIC & INFECTION MODES */}
           <section ref={modesRef} className="pt-5 border-t border-[#1F2334] space-y-3.5 scroll-mt-4">
             <div className="flex items-center gap-2">
               <Flag className="w-4 h-4 text-cyan-400" />
               <h3 className="text-sm font-extrabold uppercase tracking-wider text-cyan-400">
-                2. All 4 Game Modes Explained
+                2. Classic &amp; Infection Modes
               </h3>
             </div>
 
@@ -237,7 +237,7 @@ export const HowToPlayModal: React.FC<HowToPlayModalProps> = ({ onClose }) => {
                     <h4 className="text-sm font-bold text-white">Infection</h4>
                   </div>
                   <span className="text-[11px] font-semibold text-red-400">
-                    Growing Hunter Pack
+                    Growing Pack · Last Man Standing
                   </span>
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">
@@ -249,84 +249,17 @@ export const HowToPlayModal: React.FC<HowToPlayModalProps> = ({ onClose }) => {
                     <strong className="text-white">Team Flip on Tag:</strong> When a Runner confirms
                     being tagged (or times out of bounds), they immediately convert into a{' '}
                     <strong className="text-red-300">Hunter</strong>, gain Hunter radar &amp; Hunters
-                    Team Chat access, and join the chase.
+                    Team Radio access, and join the chase.
                   </li>
                   <li>
-                    <strong className="text-white">Scoring Bonus:</strong> Converted players still
-                    earn their Runner survival minutes plus +3 points for every tag they score
-                    afterwards.
+                    <strong className="text-white">Last Man Standing:</strong> When 1 Survivor
+                    remains, the timer drops to the Last Man Standing countdown and reveals everyone
+                    live on the map.
                   </li>
                   <li>
                     <strong className="text-white">How to Win:</strong> Hunters win once every
                     Runner is infected; remaining Runners win if anyone stays un-infected until
                     00:00.
-                  </li>
-                </ul>
-              </div>
-
-              {/* Curfew */}
-              <div className="rounded-xl bg-[#141824] border border-amber-500/35 p-4 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Timer className="w-4 h-4 text-amber-400 shrink-0" />
-                    <h4 className="text-sm font-bold text-white">Curfew</h4>
-                  </div>
-                  <span className="text-[11px] font-semibold text-amber-400">
-                    Teleporting Sub-Zones
-                  </span>
-                </div>
-                <p className="text-xs text-slate-300 leading-relaxed">
-                  No camping in one corner all match. Instead of shrinking around the same center,
-                  the safe area periodically jumps to a new spot.
-                </p>
-                <ul className="space-y-1 text-xs text-slate-300">
-                  <li>
-                    <strong className="text-white">Teleporting Boundary:</strong> At each shrink
-                    step, the Play Zone teleports to a smaller sub-zone anchored somewhere inside
-                    the previous boundary.
-                  </li>
-                  <li>
-                    <strong className="text-white">Next Zone Preview:</strong> The dashed preview
-                    ring shows where the safe zone is jumping next so Runners can plan their sprint
-                    before the cutoff triggers Out-of-Bounds penalties.
-                  </li>
-                  <li>
-                    <strong className="text-white">How to Win:</strong> Same as Classic—Hunters must
-                    clear all Runners before 00:00, while Runners survive the shifting curfews.
-                  </li>
-                </ul>
-              </div>
-
-              {/* Imposter */}
-              <div className="rounded-xl bg-[#141824] border border-cyan-500/35 p-4 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Siren className="w-4 h-4 text-cyan-400 shrink-0" />
-                    <h4 className="text-sm font-bold text-white">Imposter</h4>
-                  </div>
-                  <span className="text-[11px] font-semibold text-cyan-400">
-                    Hidden Roles · Live Votes
-                  </span>
-                </div>
-                <p className="text-xs text-slate-300 leading-relaxed">
-                  Social deduction meets real-world pursuit. Secret traitors hide inside the Runner
-                  team while everyone avoids the Hunters.
-                </p>
-                <ul className="space-y-1 text-xs text-slate-300">
-                  <li>
-                    <strong className="text-white">Secret Role Peek:</strong> With 3+ players, ~25%
-                    of Runners are secretly assigned <strong className="text-amber-300">Imposter</strong>.
-                    Tap the eye icon beside your role on the HUD to check discreetly.
-                  </li>
-                  <li>
-                    <strong className="text-white">Emergency Meetings:</strong> Any active player
-                    can tap the <strong className="text-amber-300">Siren</strong> button during the
-                    Hunt to pause movement for a 60-second live vote to eject a suspect or skip.
-                  </li>
-                  <li>
-                    <strong className="text-white">How to Win:</strong> Loyal Runners win if all
-                    Imposters are voted out (or if loyal Runners survive to 00:00). Imposters win
-                    with Hunters if all loyal Runners are eliminated.
                   </li>
                 </ul>
               </div>
@@ -346,15 +279,15 @@ export const HowToPlayModal: React.FC<HowToPlayModalProps> = ({ onClose }) => {
             <div className="rounded-xl bg-red-950/30 border border-red-500/40 p-4 space-y-1.5">
               <div className="flex items-center gap-2 text-xs font-bold text-red-200">
                 <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
-                <span>Out-of-Bounds Countdown (Runners)</span>
+                <span>Two-Stage Out-of-Bounds Penalty (Runners)</span>
               </div>
               <p className="text-xs text-red-100/85 leading-relaxed">
                 Step outside the active Play Zone during the Hunt and a{' '}
-                <strong className="text-white">30-second countdown</strong> starts immediately.
-                Return inside the boundary before it hits{' '}
-                <strong className="text-white">0s</strong>—otherwise you are automatically out
-                (eliminated in Classic, or converted to a Hunter in Infection) with no grace
-                period.
+                <strong className="text-white">30-second countdown warning</strong> starts
+                immediately. After <strong className="text-white">30 seconds</strong> outside, your{' '}
+                <strong className="text-amber-300">live GPS is exposed to Hunters</strong>; after{' '}
+                <strong className="text-white">2 full minutes</strong> outside, you are
+                automatically eliminated (or converted to a Hunter in Infection).
               </p>
             </div>
 
@@ -406,6 +339,16 @@ export const HowToPlayModal: React.FC<HowToPlayModalProps> = ({ onClose }) => {
                   <p className="text-slate-300 mt-0.5">
                     Swap audio alerts for vibration + edge flashes while hiding, or toggle the map
                     flashlight (<Flashlight className="inline w-3 h-3" />) at night.
+                  </p>
+                </div>
+              </div>
+              <div className="rounded-xl bg-[#161926] border border-[#252A3D] p-3 flex items-start gap-2.5">
+                <Footprints className="w-4 h-4 text-sky-300 shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-bold text-white">Snow Map Footprints</div>
+                  <p className="text-slate-300 mt-0.5">
+                    Switch your personal map to Snow to see crisp boot footprints trailing along
+                    where you walked previously.
                   </p>
                 </div>
               </div>

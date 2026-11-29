@@ -18,6 +18,7 @@ import { TacticalMap } from './TacticalMap';
 
 interface PostRoundViewProps {
   room: RoomState;
+  viewerId?: string;
   scores: ScoreBreakdown[];
   personalMapTheme?: MapTheme;
   newlyUnlockedBadges: BadgeId[];
@@ -29,6 +30,7 @@ interface PostRoundViewProps {
 
 export const PostRoundView: React.FC<PostRoundViewProps> = ({
   room,
+  viewerId,
   scores,
   personalMapTheme,
   newlyUnlockedBadges,
@@ -69,8 +71,6 @@ export const PostRoundView: React.FC<PostRoundViewProps> = ({
       ? 'Runners Win'
       : room.winner === 'hunters'
       ? 'Hunters Win'
-      : room.winner === 'imposters'
-      ? 'Imposters Win'
       : 'Round Complete';
 
   return (
@@ -147,11 +147,16 @@ export const PostRoundView: React.FC<PostRoundViewProps> = ({
                   {room.tags.length} tags · {room.pings.length} pings
                 </span>
               </div>
-              <div className="h-[360px] sm:h-[420px] relative">
+              <div className="h-[320px] sm:h-[420px] relative">
                 <TacticalMap
                   center={room.currentZone.center}
                   mapTheme={personalMapTheme ?? room.settings.mapTheme}
                   activeZone={room.currentZone}
+                  viewerTrail={
+                    viewerId
+                      ? room.players.find((p) => p.id === viewerId)?.trail
+                      : room.players[0]?.trail
+                  }
                   showTrailsForPlayers={room.players}
                 />
               </div>
@@ -240,9 +245,7 @@ export const PostRoundView: React.FC<PostRoundViewProps> = ({
                         <span className="text-slate-200">
                           <strong className="text-white">{t.taggedName}</strong>{' '}
                           {t.reason === 'oob_timeout'
-                            ? 'eliminated (30s out of bounds)'
-                            : t.reason === 'voted_out'
-                            ? 'voted out in Emergency Meeting'
+                            ? 'eliminated (2m out of bounds)'
                             : t.taggerName
                             ? `tagged by ${t.taggerName}`
                             : 'tagged'}

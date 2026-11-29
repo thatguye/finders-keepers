@@ -14,11 +14,33 @@ interface ReleaseDefinition {
   highlights: string[];
 }
 
-export const LATEST_APP_VERSION = '2.4';
+export const LATEST_APP_VERSION = '2.6';
 
-const STORAGE_KEY = 'fk_changelog_timestamps_v5';
+const STORAGE_KEY = 'fk_changelog_timestamps_v7';
 
 const RELEASES: ReleaseDefinition[] = [
+  {
+    version: '2.6',
+    releasedAt: '2026-11-29T13:02:00-08:00',
+    title: 'Vector Mode Cards, Snow Footprints & Mobile Zone Zoom',
+    highlights: [
+      'Streamlined game modes to the two core flagships—Classic and Infection—with custom inline vector tactical artwork that loads instantaneously in every browser.',
+      'Added walked boot footprints on the Snow map so you can trace everywhere you walked previously.',
+      'Upgraded Play Zone sizing for mobile with an inline Lobby slider plus pinch-to-zoom and +/− map zoom controls synchronized to the circular boundary.',
+      'Removed push-to-talk microphone controls in favor of reliable Team & Global text Radio, and tuned all sheets, modals, and HUD cards across compact and large mobile screens.',
+    ],
+  },
+  {
+    version: '2.5',
+    releasedAt: '2026-11-29T12:35:00-08:00',
+    title: 'Locked Map Zoom Markers, Two-Stage Bounds & Walkie-Talkie PTT',
+    highlights: [
+      'Fixed player and radar ping markers shifting when zooming in and out by anchoring every MapLibre marker to fixed pixel dimensions and moving pulse rings and callsign pills onto inner child layers.',
+      'Verified 1-to-1 SCRAM gameplay parity across Classic, Infection, Curfew, and Imposter modes—including two-stage Out-of-Bounds (30s warning before live GPS exposure, 2-minute auto-elimination), Hunter Head Start lock screen, and live-ticking "Pinged Xs ago" labels.',
+      'Restored Hold-to-Talk Walkie-Talkie voice bursts on Team and Global Radio with automatic fallback when no microphone is connected, plus auto-joining via ?code= invite links.',
+      'Surfaced Classic Spectator feed controls directly in House Rules, expanded Circular Zone sizing down to 200m (660 ft) with an inline slider, and added OG · Founder profile tags.',
+    ],
+  },
   {
     version: '2.4',
     releasedAt: '2026-11-27T22:35:00-08:00',

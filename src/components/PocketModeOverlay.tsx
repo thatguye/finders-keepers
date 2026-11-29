@@ -8,6 +8,7 @@ interface PocketModeOverlayProps {
   phaseLabel: string;
   role: TeamRole;
   oobStatus: OobStatus;
+  oobSecondsUntilExposed?: number;
   oobSecondsLeft: number;
   onUnlock: () => void;
 }
@@ -17,6 +18,7 @@ export const PocketModeOverlay: React.FC<PocketModeOverlayProps> = ({
   phaseLabel,
   role,
   oobStatus,
+  oobSecondsUntilExposed = 0,
   oobSecondsLeft,
   onUnlock,
 }) => {
@@ -55,10 +57,16 @@ export const PocketModeOverlay: React.FC<PocketModeOverlayProps> = ({
           <div className="mt-8 w-full max-w-xs rounded-2xl bg-red-950/70 border border-red-500/60 p-4 text-center">
             <div className="inline-flex items-center gap-2 text-red-400 font-bold text-sm">
               <AlertTriangle className="w-4 h-4" />
-              <span>OUT OF BOUNDS — RETURN NOW</span>
+              <span>
+                {oobStatus === 'exposed'
+                  ? 'GPS EXPOSED TO HUNTERS'
+                  : 'OUT OF BOUNDS — RETURN NOW'}
+              </span>
             </div>
             <p className="mt-1 font-mono text-lg font-bold text-white tabular-nums">
-              Out in {oobSecondsLeft}s
+              {oobStatus === 'warning'
+                ? `Exposed in ${oobSecondsUntilExposed}s`
+                : `Eliminated in ${oobSecondsLeft}s`}
             </p>
           </div>
         )}

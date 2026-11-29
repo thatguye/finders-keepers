@@ -20,6 +20,18 @@ import {
 
 const BOT_NAMES = ['Viper', 'Kestrel', 'Shadow', 'Echo', 'Nova', 'Strider'];
 
+/** Creates a short simulated approach walk for Demo Mode so Snow map footprints are visible right away */
+function buildDemoWalkedTrail(endPos: LatLng, nowMs: number) {
+  const steps = [32, 24, 17, 10, 4];
+  const bearings = [215, 222, 210, 218, 214];
+  const pts = steps.map((dist, idx) => {
+    const pt = movePointByBearing(endPos, dist, bearings[idx]);
+    return { lat: pt.lat, lng: pt.lng, ts: nowMs - (steps.length - idx) * 4000 };
+  });
+  pts.push({ lat: roundCoord(endPos.lat), lng: roundCoord(endPos.lng), ts: nowMs });
+  return pts;
+}
+
 export function createSoloDemoRoom(
   userId: string,
   userName: string,
@@ -51,7 +63,7 @@ export function createSoloDemoRoom(
     tagsCount: 0,
     color: PLAYER_COLORS[0],
     lastPos: { lat: roundCoord(userPos.lat), lng: roundCoord(userPos.lng), ts: nowMs },
-    trail: [{ lat: roundCoord(userPos.lat), lng: roundCoord(userPos.lng), ts: nowMs }],
+    trail: buildDemoWalkedTrail(userPos, nowMs),
     oobStartedAt: null,
     oobStatus: 'inside',
     connected: true,
@@ -109,7 +121,7 @@ export function createSoloDemoRoom(
   const nextPreview = computeNextZone(
     settings.zone,
     settings.finalZoneDiameterMeters,
-    mode === 'curfew'
+    false
   );
 
   return {
@@ -150,7 +162,6 @@ export function createSoloDemoRoom(
     nextPingAt: pingMs ? nowMs + headStartMs + 20_000 : null,
     pausedAt: null,
     emergency: null,
-    meeting: null,
     winner: null,
     updatedAt: nowMs,
   };
@@ -192,7 +203,7 @@ export function createSoloDemoLobby(
     tagsCount: 0,
     color: userColor || PLAYER_COLORS[0],
     lastPos: { lat: roundCoord(userPos.lat), lng: roundCoord(userPos.lng), ts: nowMs },
-    trail: [{ lat: roundCoord(userPos.lat), lng: roundCoord(userPos.lng), ts: nowMs }],
+    trail: buildDemoWalkedTrail(userPos, nowMs),
     oobStartedAt: null,
     oobStatus: 'inside',
     connected: true,
@@ -256,7 +267,6 @@ export function createSoloDemoLobby(
     nextPingAt: null,
     pausedAt: null,
     emergency: null,
-    meeting: null,
     winner: null,
     updatedAt: nowMs,
   };

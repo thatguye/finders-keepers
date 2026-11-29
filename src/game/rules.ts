@@ -35,6 +35,12 @@ export const PLAYER_COLORS = [
 
 export const BADGE_DEFINITIONS: BadgeDefinition[] = [
   {
+    id: 'og_founder',
+    name: 'OG Founder',
+    description: 'Early adopter who deployed in Season 1 of Finders Keepers.',
+    tier: 'milestone',
+  },
+  {
     id: 'first_hunt',
     name: 'First Deployment',
     description: 'Complete your first Finders Keepers round.',
@@ -62,12 +68,6 @@ export const BADGE_DEFINITIONS: BadgeDefinition[] = [
     id: 'night_owl',
     name: 'Night Ops',
     description: 'Complete a round using the Night Tactical map theme.',
-    tier: 'standard',
-  },
-  {
-    id: 'imposter_hunter',
-    name: 'Mole Catcher',
-    description: 'Complete a match of Imposter mode.',
     tier: 'standard',
   },
   {
@@ -209,6 +209,7 @@ export const PLAYER_LOOK_COLORS = [
 
 export const PLAYER_TITLES = [
   'Field Agent',
+  'OG Founder',
   'Ghost Runner',
   'Night Scout',
   'Apex Seeker',
@@ -229,11 +230,10 @@ export function cycleTeamPreference(
  * - Minimum 1 Hunter per 10 players: Math.max(1, Math.ceil(n / 10))
  * - Never more Hunters than Runners (maxHunters = Math.floor(n / 2) when n >= 2)
  * - Respects player preferences ('hunter', 'runner', 'random') as closely as constraints allow.
- * - Assigns secret Imposters in 'imposter' mode.
  */
 export function assignTeams(
   players: PlayerState[],
-  mode: GameMode,
+  _mode: GameMode,
   rng: () => number = Math.random
 ): PlayerState[] {
   const n = players.length;
@@ -276,23 +276,12 @@ export function assignTeams(
     }
   }
 
-  // 3. Assign secret imposters if mode === 'imposter'
-  const imposterIds = new Set<string>();
-  if (mode === 'imposter' && n >= 3) {
-    const imposterCount = Math.max(1, Math.floor(n / 4));
-    const runnerCandidates = shuffle(players.filter((p) => !hunterIds.has(p.id)));
-    for (const candidate of runnerCandidates.slice(0, imposterCount)) {
-      imposterIds.add(candidate.id);
-    }
-  }
-
   return players.map((p) => {
     const role: TeamRole = hunterIds.has(p.id) ? 'hunter' : 'runner';
     return {
       ...p,
       role,
       initialRole: role,
-      isImposter: imposterIds.has(p.id),
       eliminated: false,
       eliminatedAt: undefined,
       taggedBy: undefined,
@@ -303,7 +292,9 @@ export function assignTeams(
   });
 }
 
-export const OOB_COUNTDOWN_SECONDS = 30;
+export const OOB_WARNING_SECONDS = 30;
+export const OOB_COUNTDOWN_SECONDS = OOB_WARNING_SECONDS;
+export const OOB_ELIMINATION_SECONDS = 120;
 
 export type LocationAccessStatus = 'checking' | 'granted' | 'denied' | 'unavailable';
 
@@ -331,9 +322,10 @@ export interface OobEvaluation {
 }
 
 /**
- * Single-stage Out-of-Bounds Elimination Rule (No Grace Period):
- * - 0..29.9s outside: 'warning' (30-second countdown to return inside boundary)
- * - >= 30s outside: 'eliminated' (automatically out / tagged immediately)
+ * Two-Stage Out-of-Bounds Enforcement (1-to-1 SCRAM parity):
+ * - 0..29.9s outside: 'warning' (30-second countdown warning before live GPS is exposed)
+ * - 30..119.9s outside: 'exposed' (Runner's live GPS is revealed to Hunters on the map)
+ * - >= 120s (2 full minutes) outside: 'eliminated' (automatic elimination / tag)
  */
 export function evaluateOobState(
   isOutside: boolean,
@@ -344,12 +336,12 @@ export function evaluateOobState(
     return {
       status: 'inside',
       elapsedSec: 0,
-      secondsUntilExposed: OOB_COUNTDOWN_SECONDS,
-      secondsUntilEliminated: OOB_COUNTDOWN_SECONDS,
+      secondsUntilExposed: OOB_WARNING_SECONDS,
+      secondsUntilEliminated: OOB_ELIMINATION_SECONDS,
     };
   }
   const elapsedSec = Math.max(0, (nowMs - oobStartedAt) / 1000);
-  if (elapsedSec >= OOB_COUNTDOWN_SECONDS) {
+  if (elapsedSec >= OOB_ELIMINATION_SECONDS) {
     return {
       status: 'eliminated',
       elapsedSec,
@@ -357,12 +349,19 @@ export function evaluateOobState(
       secondsUntilEliminated: 0,
     };
   }
-  const remaining = Math.ceil(OOB_COUNTDOWN_SECONDS - elapsedSec);
+  if (elapsedSec >= OOB_WARNING_SECONDS) {
+    return {
+      status: 'exposed',
+      elapsedSec,
+      secondsUntilExposed: 0,
+      secondsUntilEliminated: Math.ceil(OOB_ELIMINATION_SECONDS - elapsedSec),
+    };
+  }
   return {
     status: 'warning',
     elapsedSec,
-    secondsUntilExposed: remaining,
-    secondsUntilEliminated: remaining,
+    secondsUntilExposed: Math.ceil(OOB_WARNING_SECONDS - elapsedSec),
+    secondsUntilEliminated: Math.ceil(OOB_ELIMINATION_SECONDS - elapsedSec),
   };
 }
 
@@ -519,17 +518,6 @@ export function checkWinCondition(
 
   const activeRunners = room.players.filter((p) => p.role === 'runner' && !p.eliminated);
 
-  if (room.settings.mode === 'imposter') {
-    const activeImposters = room.players.filter((p) => p.isImposter && !p.eliminated);
-    const activeCrewRunners = activeRunners.filter((p) => !p.isImposter);
-    if (activeImposters.length === 0) {
-      return { winner: 'runners', reason: 'All Imposters were identified and voted out!' };
-    }
-    if (activeCrewRunners.length === 0) {
-      return { winner: 'imposters', reason: 'Imposters & Hunters eliminated all loyal Runners!' };
-    }
-  }
-
   if (activeRunners.length === 0) {
     return {
       winner: 'hunters',
@@ -559,11 +547,11 @@ export function processTag(
 ): RoomState {
   const target = room.players.find((p) => p.id === taggedPlayerId);
   // Idempotent guard: cannot re-tag eliminated players or already-infected Hunters
-  if (!target || target.eliminated || (target.role !== 'runner' && reason !== 'voted_out')) {
+  if (!target || target.eliminated || target.role !== 'runner') {
     return room;
   }
 
-  const isInfection = room.settings.mode === 'infection' && reason !== 'voted_out';
+  const isInfection = room.settings.mode === 'infection';
   const resultingRole: TeamRole = isInfection ? 'hunter' : 'spectator';
 
   const tagger = taggerId ? room.players.find((p) => p.id === taggerId) : undefined;
@@ -838,6 +826,7 @@ export function evaluateUnlockedBadges(
   playerScore: ScoreBreakdown | undefined
 ): BadgeId[] {
   const unlocked = new Set<BadgeId>(profile.badges);
+  unlocked.add('og_founder');
   unlocked.add('first_hunt');
 
   if (playerScore?.survivedAll) {
@@ -851,9 +840,6 @@ export function evaluateUnlockedBadges(
   }
   if (roundRoom.settings.mapTheme === 'night') {
     unlocked.add('night_owl');
-  }
-  if (roundRoom.settings.mode === 'imposter') {
-    unlocked.add('imposter_hunter');
   }
   if (profile.tags >= 10) {
     unlocked.add('apex_tracker');

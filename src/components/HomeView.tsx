@@ -29,6 +29,7 @@ import { LooksSheet } from './LooksSheet';
 interface HomeViewProps {
   profile: CareerProfile;
   initialRoomCode?: string;
+  initialJoinError?: string | null;
   onUpdateProfile: (patch: Partial<CareerProfile>) => void;
   onHostGame: (mode: GameMode) => void;
   onJoinGame: (code: string) => Promise<string | null>;
@@ -43,6 +44,7 @@ type HomeTab = 'play' | 'ranks' | 'you';
 export const HomeView: React.FC<HomeViewProps> = ({
   profile,
   initialRoomCode = '',
+  initialJoinError = null,
   onUpdateProfile,
   onHostGame,
   onJoinGame,
@@ -57,7 +59,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [showScoringInfo, setShowScoringInfo] = useState<boolean>(false);
 
   const [joinCode, setJoinCode] = useState<string>(initialRoomCode.toUpperCase());
-  const [joinError, setJoinError] = useState<string | null>(null);
+  const [joinError, setJoinError] = useState<string | null>(initialJoinError);
   const [joining, setJoining] = useState<boolean>(false);
 
   const [nameInput, setNameInput] = useState<string>(profile.name || '');
@@ -70,6 +72,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
       setShowJoinSheet(true);
     }
   }, [initialRoomCode]);
+
+  useEffect(() => {
+    if (initialJoinError) {
+      setJoinError(initialJoinError);
+    }
+  }, [initialJoinError]);
 
   const looks: PlayerLooks = profile.looks ?? DEFAULT_PLAYER_LOOKS;
   const displayName = profile.name.trim() || 'Agent';
@@ -152,11 +160,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       {/* Top Bar: Finders Keepers Brand + Compact Desktop Nav + Utilities */}
       <header className="relative z-20 w-full border-b border-white/[0.06] bg-[#0A0C13]/85 backdrop-blur-md pt-safe">
-        <div className="max-w-5xl mx-auto px-3.5 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-3">
+        <div className="max-w-5xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-1.5 sm:gap-3">
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             <BrandIcon className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl shrink-0" />
             <div className="min-w-0">
-              <div className="font-display text-[19px] sm:text-2xl font-extrabold tracking-wide leading-none text-white whitespace-nowrap">
+              <div className="font-display text-[17px] sm:text-2xl font-extrabold tracking-wide leading-none text-white truncate">
                 FINDERS KEEPERS
               </div>
               <div className="text-[10px] sm:text-[11px] text-slate-400 leading-tight mt-0.5 truncate">
@@ -237,12 +245,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
             >
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
                 {/* Primary Play Column */}
-                <section className="lg:col-span-7 space-y-7 max-w-xl">
-                  <div className="space-y-2.5">
-                    <h1 className="font-display text-5xl sm:text-7xl font-extrabold tracking-tight text-white leading-[0.95]">
+                <section className="lg:col-span-7 space-y-6 sm:space-y-7 max-w-xl">
+                  <div className="space-y-2">
+                    <h1 className="font-display text-4xl sm:text-7xl font-extrabold tracking-tight text-white leading-[0.96]">
                       {profile.name.trim() ? `Hi, ${profile.name.trim()}.` : 'Ready to run.'}
                     </h1>
-                    <p className="text-base sm:text-lg text-slate-300 leading-relaxed">
+                    <p className="text-sm sm:text-lg text-slate-300 leading-relaxed">
                       Host a game or grab a code from a friend.
                     </p>
                   </div>
@@ -309,11 +317,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           {getCallsignInitial(displayName)}
                         </div>
                         <div className="min-w-0">
-                          <div
-                            className="text-base font-extrabold truncate"
-                            style={{ color: looks.nameColor }}
-                          >
-                            {displayName}
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className="text-base font-extrabold truncate"
+                              style={{ color: looks.nameColor }}
+                            >
+                              {displayName}
+                            </span>
+                            {profile.badges.includes('og_founder') && (
+                              <span
+                                data-testid="og-founder-tag"
+                                className="px-1.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/45 text-[9px] font-extrabold uppercase tracking-wider text-amber-300 shrink-0"
+                              >
+                                OG · Founder
+                              </span>
+                            )}
                           </div>
                           <div className="text-xs text-slate-400 truncate">
                             {looks.title} · {handleText}
@@ -357,7 +375,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     </div>
 
                     <div className="flex items-center justify-between text-xs text-slate-400 pt-1">
-                      <span>4 Modes · Vector Maps · Live Radar</span>
+                      <span>Classic &amp; Infection · Vector Maps · Live Radar</span>
                       <button
                         type="button"
                         onClick={onOpenChangelog}
@@ -522,12 +540,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     {getCallsignInitial(displayName)}
                   </div>
                   <div className="min-w-0">
-                    <h1
-                      className="font-display text-4xl font-extrabold leading-none truncate"
-                      style={{ color: looks.nameColor }}
-                    >
-                      {displayName}
-                    </h1>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h1
+                        className="font-display text-4xl font-extrabold leading-none truncate"
+                        style={{ color: looks.nameColor }}
+                      >
+                        {displayName}
+                      </h1>
+                      {profile.badges.includes('og_founder') && (
+                        <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/45 text-[10px] font-extrabold uppercase tracking-wider text-amber-300 shrink-0">
+                          OG · Founder
+                        </span>
+                      )}
+                    </div>
                     <div className="text-xs text-slate-400 mt-1 truncate">
                       {handleText} · {looks.title}
                     </div>

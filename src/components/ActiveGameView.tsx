@@ -3,15 +3,12 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   ChevronRight,
-  Eye,
-  EyeOff,
   Flashlight,
   Map as MapIcon,
   Moon,
   MoreHorizontal,
   Radio,
   ShieldAlert,
-  Siren,
   Vibrate,
   Volume2,
   WifiOff,
@@ -31,7 +28,6 @@ import {
 import { TacticalMap } from './TacticalMap';
 import { SlideToConfirm } from './SlideToConfirm';
 import { PocketModeOverlay } from './PocketModeOverlay';
-import { ImposterMeetingModal } from './ImposterMeetingModal';
 import { RadioView } from './RadioView';
 
 interface ActiveGameViewProps {
@@ -51,12 +47,10 @@ interface ActiveGameViewProps {
   onRadioVisibilityChange: (isOpen: boolean) => void;
   onToggleStealthHaptic: () => void;
   onSendText: (scope: ChatScope, text: string) => void;
+  onSoloSkipHeadStart?: () => void;
   onOpenMoreMenu: () => void;
   onRunnerGotTagged: () => void;
   onResolveEmergency: () => void;
-  onCallImposterMeeting: () => void;
-  onCastMeetingVote: (targetId: string) => void;
-  onResolveMeeting: () => void;
 }
 
 export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
@@ -76,17 +70,14 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
   onRadioVisibilityChange,
   onToggleStealthHaptic,
   onSendText,
+  onSoloSkipHeadStart,
   onOpenMoreMenu,
   onRunnerGotTagged,
   onResolveEmergency,
-  onCallImposterMeeting,
-  onCastMeetingVote,
-  onResolveMeeting,
 }) => {
   const [activeTab, setActiveTab] = useState<'map' | 'radio'>('map');
   const [flashlightMode, setFlashlightMode] = useState<'off' | 'hardware' | 'screen'>('off');
   const [recenterSignal, setRecenterSignal] = useState(0);
-  const [revealSecretRole, setRevealSecretRole] = useState(false);
 
   const prevTabRef = useRef<'map' | 'radio'>('map');
 
@@ -165,12 +156,8 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
       ? 'Head start'
       : room.phase === 'emergency_pause'
       ? 'Paused'
-      : room.phase === 'meeting'
-      ? 'Meeting'
       : isLastManStanding
       ? 'Last Standing'
-      : room.settings.mode === 'curfew'
-      ? 'Curfew'
       : 'Time left';
 
   // Runners remaining bar
@@ -194,13 +181,15 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
   const visibleMarkers = filterVisiblePlayers(viewer, room, nowMs);
 
   // All Hunters (including newly Infected) & authorized Spectators see Runner Radar Pings during Hunt
-  // (During Infection LMS, everyone is already live on the map so static ping snapshots aren't needed)
+  // (Spectators on 1-minute delay only see ping snapshots at least 60s old)
   const visiblePings =
     room.phase === 'hunt' &&
     !isLastManStanding &&
     (role === 'hunter' ||
       (role === 'spectator' && room.settings.spectatorAccess !== 'disabled'))
-      ? room.pings
+      ? role === 'spectator' && room.settings.spectatorAccess === 'delayed_1m'
+        ? room.pings.filter((pg) => nowMs - pg.pingedAt >= 60_000)
+        : room.pings
       : [];
 
   const flashRingClass =
@@ -232,11 +221,49 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
         nextZonePreview={room.settings.zoneShrinkEnabled ? room.nextZonePreview : null}
         visibleMarkers={visibleMarkers}
         pings={visiblePings}
+        viewerTrail={viewer?.trail}
         viewerId={viewerId}
         nowMs={nowMs}
         recenterSignal={recenterSignal}
         className="w-full h-full"
       />
+
+      {/* Hunter Head Start ("Scatter") Countdown Lock Screen — zero Runner visibility */}
+      <AnimatePresence>
+        {isHeadStart && role === 'hunter' && activeTab === 'map' && (
+          <motion.div
+            data-testid="hunter-headstart-lock"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.22 }}
+            className="fixed inset-0 z-[35] bg-[#08090E]/96 backdrop-blur-md flex flex-col items-center justify-center px-5 pt-36 pb-44 text-center pointer-events-auto"
+          >
+            <div className="max-w-sm w-full rounded-3xl bg-[#0D101B] border border-red-500/35 p-5 sm:p-6 shadow-2xl space-y-3.5">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-500/15 border border-red-400/40 text-[11px] font-extrabold uppercase tracking-wider text-red-300">
+                <span>Head Start · Scatter Phase</span>
+              </div>
+              <div className="font-display text-5xl sm:text-6xl font-extrabold text-white tabular-nums leading-none">
+                {formatCountdown(activeCountdownMs)}
+              </div>
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                Runners are hiding right now. Hunter map vision is locked until the scatter timer
+                reaches <span className="font-mono text-emerald-300">00:00</span>.
+              </p>
+              {room.isSoloDemo && onSoloSkipHeadStart && (
+                <button
+                  type="button"
+                  data-testid="solo-skip-headstart-btn"
+                  onClick={onSoloSkipHeadStart}
+                  className="w-full min-h-[44px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#08090E] text-xs font-extrabold transition-colors"
+                >
+                  Skip Head Start (Demo)
+                </button>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Stealth Mode Visual Screen-Edge Flash Overlay */}
       {flashColor && (
@@ -256,7 +283,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
             >
               {/* Top 2-Column Split */}
               <div className="grid grid-cols-2 divide-x divide-white/[0.08]">
-                <div className="px-3.5 sm:px-4 py-2.5 sm:py-3">
+                <div className="px-3 sm:px-4 py-2 sm:py-3">
                   <div className="flex items-center justify-between gap-2">
                     <span
                       className={`text-[11px] sm:text-xs font-semibold ${
@@ -265,30 +292,10 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
                     >
                       {leftMetricLabel}
                     </span>
-                    {room.settings.mode === 'imposter' && viewer && (
-                      <button
-                        type="button"
-                        onClick={() => setRevealSecretRole((v) => !v)}
-                        aria-label="Toggle secret imposter role visibility"
-                        className="text-amber-400 hover:text-amber-300 inline-flex items-center gap-1 text-[11px] font-bold"
-                      >
-                        {revealSecretRole ? (
-                          <>
-                            <EyeOff className="w-3 h-3" />
-                            <span>{viewer.isImposter ? 'IMPOSTER' : 'LOYAL'}</span>
-                          </>
-                        ) : (
-                          <>
-                            <Eye className="w-3 h-3" />
-                            <span>Role</span>
-                          </>
-                        )}
-                      </button>
-                    )}
                   </div>
                   <div
                     data-testid="hud-countdown"
-                    className={`mt-1 font-display text-[2.2rem] sm:text-[2.6rem] font-extrabold leading-none tabular-nums tracking-tight ${
+                    className={`mt-1 font-display text-[1.95rem] sm:text-[2.6rem] font-extrabold leading-none tabular-nums tracking-tight ${
                       isLastManStanding ? 'text-red-300' : 'text-white'
                     }`}
                   >
@@ -403,24 +410,45 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
               )}
             </AnimatePresence>
 
-            {/* Out-of-Bounds Elimination Countdown Banner (No Grace Period) */}
+            {/* Two-Stage Out-of-Bounds Countdown & Exposure Banner */}
             <AnimatePresence>
               {role === 'runner' && oobEval.status !== 'inside' && (
                 <motion.div
                   data-testid="oob-warning-banner"
+                  data-oob-stage={oobEval.status}
                   initial={{ opacity: 0, y: -10, scale: 0.96 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: -10, scale: 0.96 }}
-                  className="pointer-events-auto rounded-2xl bg-red-600/95 border border-red-300/60 px-4 py-2.5 shadow-2xl flex items-center justify-between gap-3"
+                  className={`pointer-events-auto rounded-2xl px-4 py-2.5 shadow-2xl flex items-center justify-between gap-3 border ${
+                    oobEval.status === 'exposed'
+                      ? 'bg-red-600/95 border-red-300/65'
+                      : 'bg-amber-500/95 border-amber-200/65'
+                  }`}
                 >
                   <div className="flex items-center gap-2.5">
-                    <AlertTriangle className="w-5 h-5 text-white shrink-0" />
-                    <div className="text-xs font-bold text-white leading-snug">
-                      OUT OF BOUNDS — RETURN NOW OR YOU&apos;RE OUT!
+                    <AlertTriangle
+                      className={`w-5 h-5 shrink-0 ${
+                        oobEval.status === 'exposed' ? 'text-white' : 'text-[#08090E]'
+                      }`}
+                    />
+                    <div
+                      className={`text-xs font-bold leading-snug ${
+                        oobEval.status === 'exposed' ? 'text-white' : 'text-[#08090E]'
+                      }`}
+                    >
+                      {oobEval.status === 'exposed'
+                        ? 'LIVE GPS EXPOSED TO HUNTERS — RETURN OR ELIMINATED!'
+                        : 'OUT OF BOUNDS — RETURN BEFORE GPS IS EXPOSED!'}
                     </div>
                   </div>
-                  <div className="font-mono text-base font-extrabold text-white tabular-nums shrink-0">
-                    {oobEval.secondsUntilEliminated}s
+                  <div
+                    className={`font-mono text-base font-extrabold tabular-nums shrink-0 ${
+                      oobEval.status === 'exposed' ? 'text-white' : 'text-[#08090E]'
+                    }`}
+                  >
+                    {oobEval.status === 'exposed'
+                      ? formatCountdown(oobEval.secondsUntilEliminated * 1000)
+                      : `${oobEval.secondsUntilExposed}s`}
                   </div>
                 </motion.div>
               )}
@@ -448,23 +476,12 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
           Keeping both inside one single flex-column container guarantees zero overlap
           on 9:16 mobile viewports and iOS notched safe-area insets. */}
       <div className="pointer-events-none fixed bottom-0 inset-x-0 z-40 px-3 sm:px-4 pb-safe">
-        <div className="max-w-lg mx-auto flex flex-col gap-2.5 sm:gap-3">
+        <div className="max-w-lg mx-auto flex flex-col gap-2 sm:gap-3">
           {activeTab === 'map' && (
-            <div data-testid="map-bottom-hud" className="flex flex-col gap-2.5">
+            <div data-testid="map-bottom-hud" className="flex flex-col gap-2">
               {/* Left & Right Floating Circular Action Buttons */}
               <div className="flex items-end justify-between">
                 <div className="flex flex-col gap-2 pointer-events-auto">
-                  {room.settings.mode === 'imposter' && room.phase === 'hunt' && (
-                    <motion.button
-                      whileTap={{ scale: 0.9 }}
-                      type="button"
-                      onClick={onCallImposterMeeting}
-                      aria-label="Call Emergency Meeting"
-                      className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-amber-500 hover:bg-amber-400 text-[#08090E] shadow-xl flex items-center justify-center transition-colors"
-                    >
-                      <Siren className="w-5 h-5" />
-                    </motion.button>
-                  )}
                   <motion.button
                     whileTap={{ scale: 0.9 }}
                     type="button"
@@ -534,20 +551,6 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
                   </div>
                   <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
                 </button>
-
-                {isHeadStart && role === 'hunter' && (
-                  <div
-                    data-testid="headstart-status-banner"
-                    className="rounded-[16px] bg-[#131927] border border-white/[0.08] px-4 py-2.5 text-center"
-                  >
-                    <div className="text-sm sm:text-base font-bold text-white">
-                      Runners are hiding
-                    </div>
-                    <div className="text-xs text-emerald-400 font-medium tabular-nums mt-0.5">
-                      You&apos;re out in {formatCountdown(activeCountdownMs)}
-                    </div>
-                  </div>
-                )}
 
                 {isHeadStart && role === 'runner' && (
                   <div
@@ -711,21 +714,9 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
           phaseLabel={leftMetricLabel.toUpperCase()}
           role={role}
           oobStatus={oobEval.status}
+          oobSecondsUntilExposed={oobEval.secondsUntilExposed}
           oobSecondsLeft={oobEval.secondsUntilEliminated}
           onUnlock={() => onSetPocketMode(false)}
-        />
-      )}
-
-      {/* Imposter Emergency Meeting Modal */}
-      {room.phase === 'meeting' && room.meeting?.active && (
-        <ImposterMeetingModal
-          meeting={room.meeting}
-          players={room.players}
-          viewerId={viewerId}
-          nowMs={nowMs}
-          isHost={isHost}
-          onCastVote={onCastMeetingVote}
-          onResolveMeeting={onResolveMeeting}
         />
       )}
     </div>
